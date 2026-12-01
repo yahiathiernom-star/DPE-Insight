@@ -70,3 +70,48 @@ The indicators and dashboard are still being built.
 - Recorded DPEs do not represent the entire housing stock.
 - Missing and anomalous values must be documented before analysis.
 - An association between a housing characteristic and a poor DPE label does not establish causation.
+---
+
+## ADEME–INSEE Data Integration
+
+The project includes a municipality-level integration of ADEME energy performance certificates and INSEE housing statistics.
+
+### Data sources
+
+**ADEME**
+- Dataset: `dpe03existant`
+- Geographic scope: Seine-Saint-Denis (93)
+- Final extraction: 421,339 DPE records
+- F/G records: 39,537
+
+**INSEE**
+- Dataset: `DS_RP_LOGEMENT_PRINC`
+- Reference year: 2023
+- Geographical vintage: 2026
+- Geographic scope: 39 municipalities
+- Statistical unit: dwelling
+
+### Geographic harmonization
+
+The former Pierrefitte-sur-Seine municipality code (`93059`) was mapped to the current Saint-Denis code (`93066`).
+
+This harmonization ensures that both sources cover the same 39 municipalities.
+
+### Integration method
+
+The datasets are joined using the municipality code:
+
+- ADEME: `code_insee_ban`
+- INSEE: `code_insee`
+
+The integration is performed at municipality level.
+
+INSEE dwelling estimates and ADEME DPE records represent different statistical units. Their values must therefore not be interpreted as directly equivalent.
+
+### Execution
+
+After downloading and cleaning the source datasets, run:
+
+```powershell
+python src/cleaning_insee.py
+python src/join_insee_ademe.py

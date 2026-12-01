@@ -450,3 +450,114 @@ absolute counts and relative rates.
 
 These results provide a statistical basis for the
 project's notebook, dashboard and final recommendations.
+
+
+## 4. À ajouter à `analysis.md`
+
+Ton analyse contient déjà les résultats ADEME de l'ancienne extraction. Ajoute cette section à la fin pour présenter la nouvelle intégration INSEE sans mélanger les deux versions.
+
+```markdown
+---
+
+## 15. INSEE Data Integration
+
+### 15.1 Objective
+
+INSEE housing statistics were integrated to provide additional territorial context for the ADEME analysis.
+
+The objective is to compare municipality-level energy performance indicators with housing characteristics.
+
+### 15.2 INSEE Dataset
+
+The selected dataset is `DS_RP_LOGEMENT_PRINC` — Housing: Main Indicators.
+
+- Reference year: 2023.
+- Geographical vintage: 2026.
+- Department: Seine-Saint-Denis (93).
+- Municipalities: 39.
+- Observations: 4,017.
+- Statistical unit: dwelling.
+
+### 15.3 Data Preparation
+
+The geographical identifier was extracted from the `GEO` column.
+
+For example:
+
+`2026-COM-93001` becomes `93001`.
+
+The original `GEO` column was preserved.
+
+Statistical dimensions were retained as categorical variables, and total modalities (`_T`) were treated as statistical categories rather than missing values.
+
+### 15.4 Municipality Harmonization
+
+ADEME contained 40 municipality codes because of the historical code for Pierrefitte-sur-Seine (`93059`).
+
+This code was mapped to Saint-Denis (`93066`) to match the INSEE geographical scope.
+
+The final integration covers 39 municipalities.
+
+### 15.5 Join Method
+
+The integration was performed using:
+
+- ADEME: `code_insee_ban`.
+- INSEE: `code_insee`.
+
+The join was performed at municipality level.
+
+### 15.6 Construction Period Indicators
+
+The INSEE construction-period breakdown uses:
+
+- `RP_MEASURE = DWELLINGS`.
+- `OCS = DW_MAIN`.
+- `TDW = _T`.
+- Detailed values of `BUILD_END`.
+
+The six detailed construction periods were checked against the aggregate `Y_LT2021`.
+
+The maximum absolute difference was approximately 0.00001, with no municipality exceeding a difference of 0.01.
+
+### 15.7 Final Integration Results
+
+| Indicator | Result |
+|---|---:|
+| INSEE municipalities | 39 |
+| ADEME municipalities after harmonization | 39 |
+| Final joined municipalities | 39 |
+| ADEME DPE records | 421,339 |
+| ADEME F/G records | 39,537 |
+| Overall ADEME F/G share | 9.38% |
+| Duplicate municipality codes | 0 |
+| Municipalities without DPE records | 0 |
+
+All municipality-level join validation checks passed.
+
+### 15.8 Output Files
+
+Main joined dataset:
+
+`data/processed/dpe_insee_communes_93.csv.gz`
+
+Validation report:
+
+`data/processed/dpe_insee_communes_93_report.json`
+
+Municipality-name enriched dataset:
+
+`data/processed/dpe_insee_communes_93_indicators_named.csv.gz`
+
+### 15.9 Interpretation Limitations
+
+INSEE provides statistical estimates of dwellings, whereas ADEME provides individual DPE records.
+
+Consequently:
+- A DPE record must not be interpreted as a unique dwelling.
+- The number of DPE records is not the total number of dwellings.
+- The two datasets do not describe exactly the same statistical population or reference period.
+- Municipality-level associations do not demonstrate causality.
+- The INSEE construction-period breakdown described above concerns main residences.
+
+The integration provides additional contextual information for territorial analysis, but it does not estimate the energy performance of the entire housing stock.
