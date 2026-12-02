@@ -326,3 +326,18 @@ The final join is available in:
 The validation report is available in:
 
 `data/processed/dpe_insee_communes_93_report.json`
+
+### Vérification des données brutes ADEME — 02/12/2026
+
+Un contrôle du fichier `data/raw/dpe_93.csv.gz` a été effectué avant la relance du pipeline.
+
+Résultats :
+- Nombre de lignes : 421 339.
+- Nombre de codes communaux distincts : 40.
+- Département : 93 pour l'ensemble des 421 339 enregistrements.
+
+Le nombre de 40 codes communaux côté ADEME, contre 39 communes côté INSEE, s'explique par la fusion de Pierrefitte-sur-Seine (93059) avec Saint-Denis (93066).
+
+Cette différence est prise en compte dans le script `join_insee_ademe.py` grâce au mapping communal.
+
+Conclusion : le fichier brut ADEME est lisible et les contrôles de périmètre sont cohérents.

@@ -452,12 +452,6 @@ These results provide a statistical basis for the
 project's notebook, dashboard and final recommendations.
 
 
-## 4. À ajouter à `analysis.md`
-
-Ton analyse contient déjà les résultats ADEME de l'ancienne extraction. Ajoute cette section à la fin pour présenter la nouvelle intégration INSEE sans mélanger les deux versions.
-
-```markdown
----
 
 ## 15. INSEE Data Integration
 

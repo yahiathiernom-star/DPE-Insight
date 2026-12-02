@@ -10,6 +10,13 @@ Entrée :
 Sorties :
     data/processed/dpe_insee_communes_93_indicators.csv.gz
     data/processed/dpe_insee_communes_93_indicators_report.json
+
+Indicateur ajouté :
+    Nombre de DPE enregistrés pour 100 résidences principales.
+
+Attention :
+    Cet indicateur ne représente pas un taux de logements
+    diagnostiqués. Plusieurs DPE peuvent concerner un même logement.
 """
 
 from pathlib import Path
@@ -18,8 +25,6 @@ import json
 import numpy as np
 import pandas as pd
 from scipy.stats import spearmanr
-
-
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,15 +53,18 @@ PERIOD_COLUMNS = {
 }
 
 
-
-
 def load_data():
+    """Charge et vérifie les données communales."""
+
     if not INPUT_PATH.exists():
         raise FileNotFoundError(
             f"Fichier introuvable : {INPUT_PATH}"
         )
 
-    df = pd.read_csv(INPUT_PATH)
+    df = pd.read_csv(
+        INPUT_PATH,
+        dtype={"code_insee": "string"}
+    )
 
     required_columns = [
         "code_insee",
@@ -109,28 +117,33 @@ def load_data():
             f"39 communes attendues, {len(df)} trouvées."
         )
 
+    if (df["insee_ocs_dw_main"] < 0).any():
+        raise ValueError(
+            "Des valeurs négatives sont présentes "
+            "dans les résidences principales."
+        )
+
     return df
 
 
-
-
 def calculate_insee_indicators(df):
+    """Calcule les indicateurs communaux."""
+
     result = df.copy()
 
-    # Total des logements par période détaillée.
+
     detail_columns = list(PERIOD_COLUMNS.values())
 
     result["total_logements_periodes_detaillees"] = (
         result[detail_columns].sum(axis=1)
     )
 
-    # Contrôle avec le total INSEE agrégé Y_LT2021.
     result["ecart_periodes_insee"] = (
         result["total_logements_periodes_detaillees"]
         - result["insee_build_end_y_lt2021"]
     )
 
-    # Part des logements construits avant 1971.
+    # Logements construits avant 1971.
     old_columns = [
         "insee_build_end_y_lt1919",
         "insee_build_end_y1919t1945",
@@ -156,7 +169,6 @@ def calculate_insee_indicators(df):
             result[column] / denominator * 100
         )
 
-    # Composition du parc de logements selon l'occupation.
     total = result["insee_total_logements"].replace(
         0, np.nan
     )
@@ -173,7 +185,22 @@ def calculate_insee_indicators(df):
         result["insee_ocs_dw_vac"] / total * 100
     )
 
-    # Cohérence du nombre de passoires.
+ 
+
+    residences_principales = result[
+        "insee_ocs_dw_main"
+    ].replace(0, np.nan)
+
+    result[
+        "nombre_dpe_pour_100_residences_principales"
+    ] = (
+        result["nombre_dpe"]
+        / residences_principales
+        * 100
+    )
+
+    
+
     result["controle_passoires_F_G"] = (
         result["nombre_F"] + result["nombre_G"]
         == result["nombre_passoires"]
@@ -182,9 +209,9 @@ def calculate_insee_indicators(df):
     return result
 
 
-
-
 def calculate_correlations(df):
+    """Calcule les corrélations de Spearman."""
+
     correlations = []
 
     variables = {
@@ -217,6 +244,7 @@ def calculate_correlations(df):
     }
 
     for label, column in variables.items():
+
         valid = df[
             [column, "part_passoires_pct"]
         ].dropna()
@@ -228,6 +256,7 @@ def calculate_correlations(df):
         ):
             rho = None
             p_value = None
+
         else:
             statistic = spearmanr(
                 valid[column],
@@ -248,9 +277,8 @@ def calculate_correlations(df):
     return correlations
 
 
-
-
 def main():
+
     print("=" * 65)
     print("DPE-INSIGHT - ANALYSE CROISÉE INSEE / ADEME")
     print("=" * 65)
@@ -290,6 +318,7 @@ def main():
         "part_residences_principales_pct",
         "part_logements_vacants_pct",
         "nombre_dpe",
+        "nombre_dpe_pour_100_residences_principales",
         "nombre_passoires",
         "part_passoires_pct",
     ]
@@ -327,10 +356,12 @@ def main():
     correlations = calculate_correlations(result)
 
     for item in correlations:
+
         print(f"\n{item['indicateur']}")
 
         if item["correlation_spearman"] is None:
             print("Corrélation impossible à calculer.")
+
         else:
             print(
                 "Coefficient rho : "
@@ -342,7 +373,40 @@ def main():
                 f"{item['p_value']:.6g}"
             )
 
-    # Export du fichier enrichi.
+  
+
+    total_dpe = result["nombre_dpe"].sum()
+
+    total_residences_principales = result[
+        "insee_ocs_dw_main"
+    ].sum()
+
+    if total_residences_principales > 0:
+        rapport_global_dpe_rp = (
+            total_dpe
+            / total_residences_principales
+            * 100
+        )
+    else:
+        rapport_global_dpe_rp = None
+
+    print("\n6. RAPPORT DPE / RÉSIDENCES PRINCIPALES")
+    print("-" * 65)
+
+    print(f"Nombre total de DPE : {total_dpe:.0f}")
+    print(
+        "Nombre total de résidences principales : "
+        f"{total_residences_principales:.2f}"
+    )
+
+    if rapport_global_dpe_rp is not None:
+        print(
+            "Nombre de DPE pour 100 résidences principales : "
+            f"{rapport_global_dpe_rp:.2f}"
+        )
+
+   
+
     result.to_csv(
         OUTPUT_PATH,
         index=False,
@@ -354,34 +418,57 @@ def main():
         "projet": "DPE-Insight",
         "departement": "Seine-Saint-Denis (93)",
         "nombre_communes": int(len(result)),
-        "nombre_dpe": int(result["nombre_dpe"].sum()),
+
+        "nombre_dpe": int(total_dpe),
+
+        "nombre_residences_principales": round(
+            float(total_residences_principales), 2
+        ),
+
+        "nombre_dpe_pour_100_residences_principales": (
+            round(float(rapport_global_dpe_rp), 2)
+            if rapport_global_dpe_rp is not None
+            else None
+        ),
+
         "nombre_passoires": int(
             result["nombre_passoires"].sum()
         ),
+
         "part_passoires_globale_pct": round(
             result["nombre_passoires"].sum()
-            / result["nombre_dpe"].sum() * 100,
+            / total_dpe * 100,
             2
-        ),
+        ) if total_dpe > 0 else 0,
+
         "ecart_max_periodes_insee": float(
             max_difference
         ),
+
         "communes_ecart_superieur_001": int(
             (
                 result["ecart_periodes_insee"].abs()
                 > 0.01
             ).sum()
         ),
+
         "coherence_passoires_F_G": bool(
             result["controle_passoires_F_G"].all()
         ),
+
         "correlations_spearman": correlations,
+
         "interpretation": (
             "Les corrélations décrivent des associations "
             "entre indicateurs communaux. Elles ne "
             "démontrent pas de causalité. Le taux de "
             "passoires est calculé parmi les DPE "
-            "enregistrés, et non parmi tous les logements."
+            "enregistrés, et non parmi tous les logements. "
+            "Le rapport DPE / résidences principales "
+            "correspond au nombre de DPE enregistrés pour "
+            "100 résidences principales. Il ne représente "
+            "pas un taux de logements diagnostiqués, car "
+            "plusieurs DPE peuvent concerner un même logement."
         ),
     }
 
@@ -395,7 +482,7 @@ def main():
         encoding="utf-8"
     )
 
-    print("\n6. EXPORTS")
+    print("\n7. EXPORTS")
     print("-" * 65)
     print(f"Fichier enrichi : {OUTPUT_PATH}")
     print(f"Rapport JSON : {REPORT_PATH}")
