@@ -160,3 +160,184 @@
 - **DPEs are not a representative sample of the housing stock.** They are mostly carried out for sales and rentals.
 - **An association between a characteristic and a poor label does not prove causation.**
 - **Fewer F/G DPEs over time does not prove the housing stock is improving.** See ANO-12 and ANO-13.
+
+
+# Anomaly log — DPE-Insight
+
+**Snapshot:** `data/raw/insee/logements_93_2023.csv.gz`, extracted from the INSEE dataset `DS_RP_LOGEMENT_PRINC` — *Logements - Principaux indicateurs (dossier complet)*, reference year 2023.
+
+**Geographical scope:** Seine-Saint-Denis (department 93), 39 municipalities.
+
+**Statistical unit:** dwelling.
+
+**Source of the initial checks:** exploration of the raw INSEE extraction using pandas. The cleaning script is `src/cleaning_insee.py`. Its report is generated at `data/processed/insee/logements_93_2023_clean_report.json`.
+
+**General rule:** no observation is deleted during cleaning. Statistical categories are preserved, and potential quality issues are identified through `flag_*` columns. Any exclusion must be justified by the specific analysis.
+
+## Summary of the initial quality checks
+
+| Check | Result | Status |
+|---|---:|---|
+| Number of observations | 4,017 | Verified |
+| Number of source columns | 14 | Verified |
+| Missing values | 0 | No missing values detected |
+| Exact duplicate rows | 0 | No duplicates detected |
+| Distinct municipalities | 39 | Expected coverage |
+| Reference year | 2023 only | Consistent |
+| Observations per municipality | 103 | Uniform in this extraction |
+| Geographical identifier | `2026-COM-XXXXX` | Requires code extraction |
+| Negative statistical values | Not yet assessed in the initial exploration | To verify in the cleaning report |
+
+---
+
+### ANO-01 — Geographical identifier includes a vintage prefix
+
+- **Column(s):** `GEO`
+- **Description:** geographical identifiers follow the format `2026-COM-93001`, rather than the five-character municipality code alone.
+- **Extent:** 39 distinct municipality identifiers.
+- **Probable cause:** INSEE uses a geographical coding vintage in addition to the municipality identifier.
+- **Treatment:** **normalized**. A new column, `code_insee`, extracts the five-character municipality code. For example, `2026-COM-93001` becomes `93001`. The original `GEO` column is preserved.
+- **Impact:** the extracted code is used to prepare the municipality-level join with ADEME's `code_insee_ban`. The geographical vintage (2026) must not be confused with the statistical reference year (2023).
+
+### ANO-02 — Total categories (`_T`) coexist with detailed categories
+
+- **Column(s):** `CARS`, `BUILD_END`, `NRG_SRC`, `TDW`, `TSH`, `CARPARK`, `NOR`, `OCS`, `L_STAY`
+- **Description:** `_T` appears as a statistical modality in several dimensions. It represents a total category and not a missing value.
+- **Extent:** observed in several dimensions. The initial extraction contains 4,017 observations.
+- **Probable cause:** the INSEE dataset provides both aggregated totals and detailed breakdowns.
+- **Treatment:** **kept and flagged**. The cleaning script creates `flag_modalite_totale` when at least one of the selected dimensions equals `_T`.
+- **Impact:** totals must not be added to their detailed categories. Each analysis must select compatible modalities to avoid double counting.
+
+### ANO-03 — Different measurement families in the same dataset
+
+- **Column(s):** `RP_MEASURE`, `OBS_VALUE_NIVEAU`
+- **Description:** the extraction contains four measurement families: `DWELLINGS`, `DWELLINGS_POPSIZE`, `DWELLINGS_ROOMS` and `DWELLING_L_STAY`.
+- **Extent:** four distinct measurement families in the initial extraction.
+- **Probable cause:** the INSEE dataset combines several indicators describing housing and its characteristics.
+- **Treatment:** **kept and documented**. The measurement family is preserved in `RP_MEASURE`.
+- **Impact:** observations from different measurement families must not be combined or compared without checking their statistical meaning and units. The relevant measures must be selected according to the research question.
+
+### ANO-04 — Geographical vintage differs from the statistical reference year
+
+- **Column(s):** `GEO`, `TIME_PERIOD`
+- **Description:** the geographical identifier contains the prefix `2026`, whereas `TIME_PERIOD` is `2023`.
+- **Extent:** all 4,017 observations.
+- **Probable cause:** the dataset uses the geographical vintage of 1 January 2026 while describing the 2023 population census.
+- **Treatment:** **kept and documented**. `TIME_PERIOD` remains the statistical reference year; the original geographical identifier is retained.
+- **Impact:** the two dates describe different concepts and must not be interpreted as contradictory reference years.
+
+### ANO-05 — Uniform number of observations per municipality
+
+- **Column(s):** `GEO`, statistical dimensions
+- **Description:** each of the 39 municipalities has 103 observations in the extraction.
+- **Extent:** 39 municipalities, with 103 observations each.
+- **Probable cause:** the same set of statistical breakdowns is available for each municipality in this extraction.
+- **Treatment:** **documented**. No rows are removed based on this distribution.
+- **Impact:** this regularity is a structural observation, not proof that all indicators have the same meaning or that their values are directly comparable.
+
+### ANO-06 — Aggregated INSEE statistics and individual ADEME DPE records
+
+- **Column(s):** `RP_MEASURE`, `GEO`, `OBS_VALUE_NIVEAU`; ADEME: `numero_dpe`, `code_insee_ban`
+- **Description:** INSEE provides aggregated housing statistics, while ADEME provides individual energy performance diagnoses.
+- **Extent:** affects the interpretation of the entire joined dataset.
+- **Probable cause:** the two sources describe different statistical populations and collection processes.
+- **Treatment:** **documented**. The join is performed at municipality level using the INSEE code. The original source variables are preserved.
+- **Impact:** the number of DPE records must not be interpreted as the total number of dwellings. A municipality-level association does not establish causality or representativeness.
+
+### ANO-07 — Negative statistical values
+
+- **Column(s):** `OBS_VALUE_NIVEAU`
+- **Description:** negative values were not assessed in the initial exploration.
+- **Extent:** to be determined from the cleaning report.
+- **Probable cause:** unknown until the relevant observations and measurement definitions have been examined.
+- **Treatment:** **flagged if present** using `flag_valeur_negative`. No observation is deleted automatically.
+- **Impact:** negative values must be investigated in the context of their measurement family before being included in an analysis.
+
+### ANO-08 — Missing statistical dimensions
+
+- **Column(s):** `CARS`, `BUILD_END`, `NRG_SRC`, `TDW`, `TSH`, `CARPARK`, `NOR`, `OCS`, `L_STAY`
+- **Description:** no missing values were detected in these columns during the initial exploration.
+- **Extent:** 0 missing values in the initial extraction.
+- **Probable cause:** not applicable to the initial snapshot.
+- **Treatment:** **checked** using `flag_dimension_manquante` in the cleaning script. The report must be reviewed after execution.
+- **Impact:** any missing dimension detected in a future extraction must be investigated before filtering or aggregation.
+
+## Interpretation limits (not anomalies)
+
+- **INSEE observations are aggregated statistics.** They do not represent individual dwellings with an identifiable address.
+- **The 2023 census and the ADEME DPE extraction do not cover exactly the same population or reference period.**
+- **A municipality-level join provides contextual information.** It does not establish a causal relationship between housing characteristics and energy performance.
+- **Total modalities and detailed categories must not be added together.** The statistical dimensions and measurement family must be checked before aggregation.
+- **The 39 municipalities and 4,017 observations describe this extraction snapshot.** They should be checked again if the source dataset or extraction parameters change.
+
+
+
+## ADEME–INSEE municipality-level join
+
+The integration of ADEME and INSEE data was completed on 1 December 2026.
+
+### ADEME municipality harmonization
+
+- The ADEME extraction initially contained 40 municipality codes.
+- The former Pierrefitte-sur-Seine code (`93059`) was mapped to the current Saint-Denis code (`93066`).
+- This harmonization adds 5,505 DPE records, including 413 F/G records, to Saint-Denis.
+- The final geographical scope contains 39 municipalities.
+
+### Final ADEME extraction
+
+- Total DPE records: 421,339.
+- F/G records: 39,537.
+- Overall F/G share: 9.38%.
+- These figures concern DPE records, not unique dwellings.
+
+### INSEE quality checks
+
+The cleaned INSEE dataset contains:
+
+- 4,017 observations.
+- 39 municipalities.
+- Reference year: 2023.
+- Geographical vintage: 2026.
+- No missing values.
+- No negative statistical values.
+- No duplicate observations.
+
+### Construction-period consistency
+
+The six detailed construction periods were compared with the INSEE aggregate `Y_LT2021`.
+
+- Maximum absolute difference: approximately 0.00001.
+- Municipalities with a difference greater than 0.01: 0.
+- The detailed periods are therefore consistent with the aggregate, within floating-point precision.
+
+### Final join validation
+
+- INSEE municipalities: 39.
+- ADEME municipalities after harmonization: 39.
+- Final joined municipalities: 39.
+- Municipalities without DPE records: 0.
+- Duplicate municipality codes: 0.
+- F/G count consistency: validated.
+
+The final join is available in:
+
+`data/processed/dpe_insee_communes_93.csv.gz`
+
+The validation report is available in:
+
+`data/processed/dpe_insee_communes_93_report.json`
+
+### Vérification des données brutes ADEME — 02/12/2026
+
+Un contrôle du fichier `data/raw/dpe_93.csv.gz` a été effectué avant la relance du pipeline.
+
+Résultats :
+- Nombre de lignes : 421 339.
+- Nombre de codes communaux distincts : 40.
+- Département : 93 pour l'ensemble des 421 339 enregistrements.
+
+Le nombre de 40 codes communaux côté ADEME, contre 39 communes côté INSEE, s'explique par la fusion de Pierrefitte-sur-Seine (93059) avec Saint-Denis (93066).
+
+Cette différence est prise en compte dans le script `join_insee_ademe.py` grâce au mapping communal.
+
+Conclusion : le fichier brut ADEME est lisible et les contrôles de périmètre sont cohérents.
