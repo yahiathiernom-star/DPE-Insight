@@ -561,3 +561,4 @@ Consequently:
 - The INSEE construction-period breakdown described above concerns main residences.
 
 The integration provides additional contextual information for territorial analysis, but it does not estimate the energy performance of the entire housing stock.
+
