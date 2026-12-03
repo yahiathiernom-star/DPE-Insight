@@ -2,7 +2,12 @@ import unittest
 
 import pandas as pd
 
-from app.metrics import energy_class_counts, monthly_diagnostic_counts, overview_metrics
+from app.metrics import (
+    commune_indicators,
+    energy_class_counts,
+    monthly_diagnostic_counts,
+    overview_metrics,
+)
 
 
 class OverviewMetricTests(unittest.TestCase):
@@ -48,6 +53,52 @@ class MonthlyAggregationTests(unittest.TestCase):
         self.assertEqual(result["mois"].tolist(), list(pd.to_datetime(["2024-01-01", "2024-02-01"])))
         self.assertEqual(result["nombre_diagnostics"].tolist(), [1, 2])
         self.assertEqual(result["mois_incomplet"].tolist(), [False, True])
+
+
+class CommuneIndicatorTests(unittest.TestCase):
+    def setUp(self):
+        self.data = pd.DataFrame(
+            {
+                "code_insee_ban": [
+                    "93002", "93002", "93002", "93001", "93001",
+                    "93066", "93066", "93059", None, "invalid",
+                ],
+                "commune": [
+                    "Commune B", "Commune B", "Commune B", "Commune A", "Commune A",
+                    "Saint-Denis", "Saint-Denis", "Pierrefitte-sur-Seine", "Sans code", "Invalide",
+                ],
+                "etiquette_dpe": ["G", "F", "C", "G", "D", "B", "C", "F", "G", "F"],
+            }
+        )
+
+    def test_aggregates_diagnostics_and_harmonizes_existing_commune_mapping(self):
+        result = commune_indicators(self.data).set_index("code_insee")
+        self.assertEqual(result.loc["93002", "nombre_diagnostics_exploitables"], 3)
+        self.assertEqual(result.loc["93002", "nombre_diagnostics_fg"], 2)
+        self.assertEqual(result.loc["93066", "nombre_diagnostics_exploitables"], 3)
+        self.assertEqual(result.loc["93066", "nombre_diagnostics_fg"], 1)
+
+    def test_communal_share_uses_only_exploitable_classes(self):
+        result = commune_indicators(self.data).set_index("code_insee")
+        self.assertEqual(result.loc["93002", "part_fg_pct"], 66.67)
+
+    def test_missing_and_invalid_codes_are_excluded(self):
+        result = commune_indicators(self.data)
+        self.assertNotIn(None, result["code_insee"].tolist())
+        self.assertNotIn("invalid", result["code_insee"].tolist())
+        self.assertEqual(set(result["code_insee"]), {"93001", "93002", "93066"})
+
+    def test_communes_are_sorted_by_fg_count_then_share_then_code(self):
+        result = commune_indicators(self.data)
+        self.assertEqual(result["code_insee"].tolist(), ["93002", "93001", "93066"])
+
+    def test_zero_exploitable_classes_produces_missing_share(self):
+        data = pd.DataFrame(
+            {"code_insee_ban": ["93001"], "etiquette_dpe": [None]}
+        )
+        result = commune_indicators(data)
+        self.assertTrue(pd.isna(result.loc[0, "part_fg_pct"]))
+        self.assertEqual(result.loc[0, "nombre_diagnostics_exploitables"], 0)
 
 
 if __name__ == "__main__":

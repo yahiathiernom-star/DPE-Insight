@@ -2,6 +2,7 @@
 
 import streamlit as st
 import plotly.express as px
+import pandas as pd
 
 from app.data import (
     ALL_VALUES,
@@ -10,7 +11,12 @@ from app.data import (
     filter_dashboard_data,
     load_dashboard_data,
 )
-from app.metrics import energy_class_counts, monthly_diagnostic_counts, overview_metrics
+from app.metrics import (
+    commune_indicators,
+    energy_class_counts,
+    monthly_diagnostic_counts,
+    overview_metrics,
+)
 
 
 @st.cache_data(show_spinner="Chargement des diagnostics…")
@@ -137,7 +143,67 @@ def main() -> None:
     st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
 
     st.header("Répartition territoriale")
-    st.caption("Section réservée à l’analyse territoriale ; aucune carte n’est affichée.")
+    st.caption(
+        "Les résultats portent sur des diagnostics ADEME enregistrés. "
+        "Un diagnostic n’équivaut pas à un logement et ces résultats ne décrivent pas exhaustivement le parc immobilier."
+    )
+    territorial = commune_indicators(filtered)
+    if territorial.empty:
+        st.info("Aucun code INSEE communal exploitable ne correspond aux filtres sélectionnés.")
+    else:
+        st.caption(
+            "Les diagnostics sans code INSEE valide du département 93 sont exclus de l’agrégation. "
+            "Les dénominateurs ne comptent que les diagnostics classés de A à G. "
+            "Le code 93059 est harmonisé vers 93066 selon la règle déjà utilisée pour l’intégration INSEE."
+        )
+        top_count = min(15, len(territorial))
+        top = territorial.head(top_count).copy()
+        top["libelle_commune"] = top.apply(
+            lambda row: f"{row['commune']} ({row['code_insee']})"
+            if pd.notna(row["commune"])
+            else row["code_insee"],
+            axis=1,
+        )
+        commune_figure = px.bar(
+            top.sort_values("nombre_diagnostics_fg"),
+            x="nombre_diagnostics_fg",
+            y="libelle_commune",
+            orientation="h",
+            title=f"Top {top_count} communes par nombre de diagnostics F/G",
+            labels={
+                "nombre_diagnostics_fg": "Nombre de diagnostics F/G",
+                "libelle_commune": "Commune (code INSEE)",
+            },
+            hover_data={
+                "code_insee": True,
+                "nombre_diagnostics_exploitables": True,
+                "part_fg_pct": ":.2f",
+                "libelle_commune": False,
+            },
+        )
+        commune_figure.update_layout(
+            xaxis_title="Nombre de diagnostics F/G",
+            yaxis_title="Commune (code INSEE)",
+        )
+        st.plotly_chart(commune_figure, use_container_width=True)
+        st.dataframe(
+            territorial.rename(
+                columns={
+                    "code_insee": "Code INSEE",
+                    "commune": "Commune",
+                    "nombre_diagnostics_exploitables": "Diagnostics exploitables (A–G)",
+                    "nombre_diagnostics_fg": "Diagnostics F/G",
+                    "part_fg_pct": "Part F/G parmi les classes exploitables (%)",
+                }
+            ),
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    st.info(
+        "Carte en attente : aucun fichier communal GeoJSON, Shapefile ou GeoPackage n’est présent dans data/. "
+        "Voir docs/territorial_analysis.md pour le fichier et les clés attendus."
+    )
 
     st.header("Caractéristiques des logements")
     st.caption("Section réservée aux analyses des caractéristiques des logements.")
