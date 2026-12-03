@@ -380,6 +380,10 @@ def join_datasets(insee, ademe):
 
     print("\n[3/4] Jointure INSEE - ADEME...")
 
+    communes_ademe_absentes_insee = sorted(
+        set(ademe["code_insee"]) - set(insee["code_insee"])
+    )
+
     result = insee.merge(
         ademe,
         on="code_insee",
@@ -425,12 +429,22 @@ def join_datasets(insee, ademe):
 
     print(f"Communes finales : {len(result)}")
     print(f"Communes sans DPE : {communes_sans_dpe}")
+    print(
+        "Communes ADEME absentes d'INSEE :",
+        communes_ademe_absentes_insee,
+    )
 
-    return result, communes_sans_dpe
+    return result, communes_sans_dpe, communes_ademe_absentes_insee
 
 
 
-def generate_report(insee, ademe, result, communes_sans_dpe):
+def generate_report(
+    insee,
+    ademe,
+    result,
+    communes_sans_dpe,
+    communes_ademe_absentes_insee,
+):
     """Genere un rapport JSON de validation de la jointure."""
 
     print("\n[4/4] Generation du rapport de controle...")
@@ -449,7 +463,10 @@ def generate_report(insee, ademe, result, communes_sans_dpe):
             "communes_insee": int(len(insee)),
             "communes_ademe": int(len(ademe)),
             "communes_finales": int(len(result)),
-            "communes_sans_dpe": communes_sans_dpe
+            "communes_sans_dpe": communes_sans_dpe,
+            "communes_ademe_absentes_insee": (
+                communes_ademe_absentes_insee
+            ),
         },
         "indicateurs": {
             "nombre_dpe_total": int(
@@ -478,6 +495,9 @@ def generate_report(insee, ademe, result, communes_sans_dpe):
             "39_communes_attendues": len(result) == 39,
             "toutes_les_communes_ont_un_dpe": (
                 len(communes_sans_dpe) == 0
+            ),
+            "toutes_les_communes_ademe_correspondent_a_insee": (
+                len(communes_ademe_absentes_insee) == 0
             ),
             "coherence_F_G": bool(
                 (
@@ -520,7 +540,11 @@ def main():
     ademe = prepare_ademe()
 
     # Jointure.
-    result, communes_sans_dpe = join_datasets(
+    (
+        result,
+        communes_sans_dpe,
+        communes_ademe_absentes_insee,
+    ) = join_datasets(
         insee,
         ademe
     )
@@ -542,7 +566,8 @@ def main():
         insee,
         ademe,
         result,
-        communes_sans_dpe
+        communes_sans_dpe,
+        communes_ademe_absentes_insee,
     )
 
     print("\n" + "=" * 60)

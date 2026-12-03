@@ -330,11 +330,9 @@ The temporal analysis distinguishes three periods:
 These periods are intended to account for changes
 in DPE assessment rules.
 
-The observed differences cannot be attributed directly
-to regulatory changes without further analysis.
-
-Official regulatory references should be added
-to support the interpretation of these periods.
+The regulatory periods provide context for interpreting these
+results; they do not establish that regulatory changes caused
+the observed differences.
 
 ## 10. Renovation Priorities
 
@@ -403,8 +401,9 @@ of the incomplete month of November 2026.
 Normalization against external housing-stock data
 would improve territorial comparisons.
 
-The external INSEE data integration remains to be
-completed or confirmed at project level.
+The external INSEE data integration provides municipality-level
+housing context. Municipality codes in ADEME that do not match
+INSEE are listed in the integration validation report.
 
 ## 13. Technical Implementation
 
