@@ -11,12 +11,16 @@ DISPLAY_COLUMNS = (
     "numero_dpe",
     "date_etablissement_dpe",
     "annee_dpe",
+    "etiquette_dpe",
     "code_insee_ban",
     "commune",
     "type_batiment",
-    "etiquette_dpe",
+    "passoire",
+    "flag_mois_incomplet",
 )
 REQUIRED_COLUMNS = ("date_etablissement_dpe", "code_insee_ban")
+ALL_VALUES = "__all__"
+MISSING_VALUES = "__missing__"
 
 
 def load_dashboard_data(path: Path = DEFAULT_DATA_PATH) -> pd.DataFrame:
@@ -44,3 +48,34 @@ def load_dashboard_data(path: Path = DEFAULT_DATA_PATH) -> pd.DataFrame:
     if "annee_dpe" not in data.columns:
         data["annee_dpe"] = data["date_etablissement_dpe"].dt.year.astype("Int64")
     return data
+
+
+def filter_dashboard_data(
+    data: pd.DataFrame,
+    years: list | None = None,
+    building_types: list | None = None,
+) -> pd.DataFrame:
+    """Apply the dashboard's global year and building type filters.
+
+    ``None`` or the ``ALL_VALUES`` option means all values. An empty selection
+    returns no rows. ``MISSING_VALUES`` explicitly selects null values.
+    """
+    filtered = data
+    if years is not None and ALL_VALUES not in years:
+        if not years:
+            return filtered.iloc[0:0]
+        year_values = [value for value in years if value != MISSING_VALUES]
+        mask = filtered["annee_dpe"].isin(year_values)
+        if MISSING_VALUES in years:
+            mask |= filtered["annee_dpe"].isna()
+        filtered = filtered[mask]
+
+    if building_types is not None and ALL_VALUES not in building_types:
+        if not building_types:
+            return filtered.iloc[0:0]
+        type_values = [value for value in building_types if value != MISSING_VALUES]
+        mask = filtered["type_batiment"].isin(type_values)
+        if MISSING_VALUES in building_types:
+            mask |= filtered["type_batiment"].isna()
+        filtered = filtered[mask]
+    return filtered
