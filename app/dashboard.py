@@ -17,12 +17,23 @@ from app.metrics import (
     monthly_diagnostic_counts,
     overview_metrics,
 )
+from app.geography import join_commune_indicators_to_geojson
+from app.map_visualization import (
+    build_commune_choropleth,
+    selected_commune_code_from_event,
+    selected_commune_details,
+)
 
 
 @st.cache_data(show_spinner="Chargement des diagnostics…")
 def get_dashboard_data(path: str):
     """Cache les données par chemin de fichier."""
     return load_dashboard_data(path)
+
+
+def _reset_commune_map_selection() -> None:
+    st.session_state["territorial_selected_code"] = None
+    st.session_state["territorial_map_revision"] += 1
 
 
 def main() -> None:
@@ -148,14 +159,99 @@ def main() -> None:
         "Un diagnostic n’équivaut pas à un logement et ces résultats ne décrivent pas exhaustivement le parc immobilier."
     )
     territorial = commune_indicators(filtered)
-    if territorial.empty:
-        st.info("Aucun code INSEE communal exploitable ne correspond aux filtres sélectionnés.")
-    else:
+    if not territorial.empty:
         st.caption(
             "Les diagnostics sans code INSEE valide du département 93 sont exclus de l’agrégation. "
             "Les dénominateurs ne comptent que les diagnostics classés de A à G. "
             "Le code 93059 est harmonisé vers 93066 selon la règle déjà utilisée pour l’intégration INSEE."
         )
+
+    joined_map, map_report = join_commune_indicators_to_geojson(territorial)
+    unmatched_ademe = map_report["codes_ademe_sans_geometrie"]
+    unmatched_geometry = map_report["codes_geometries_sans_indicateur_ademe"]
+    if unmatched_ademe or unmatched_geometry:
+        st.warning(
+            "La jointure cartographique n’est pas complète. "
+            f"Codes ADEME sans géométrie : {', '.join(unmatched_ademe) or 'aucun'} ; "
+            f"géométries sans indicateur ADEME : {', '.join(unmatched_geometry) or 'aucune'}."
+        )
+    valid_map_codes = [
+        feature["properties"]["code_insee"] for feature in joined_map["features"]
+    ]
+    if "territorial_selected_code" not in st.session_state:
+        st.session_state["territorial_selected_code"] = None
+    if "territorial_map_revision" not in st.session_state:
+        st.session_state["territorial_map_revision"] = 0
+    map_key = f"territorial_commune_map_{st.session_state['territorial_map_revision']}"
+
+    def capture_commune_map_selection() -> None:
+        event = st.session_state.get(map_key)
+        st.session_state["territorial_selected_code"] = selected_commune_code_from_event(
+            event, valid_map_codes
+        )
+
+    commune_map = build_commune_choropleth(joined_map)
+    st.plotly_chart(
+        commune_map,
+        width="stretch",
+        key=map_key,
+        on_select=capture_commune_map_selection,
+        selection_mode="points",
+        config={"scrollZoom": False, "displaylogo": False},
+        alt="Carte choroplèthe des 39 communes, colorées selon le nombre de diagnostics DPE F/G.",
+    )
+
+    selector_column, reset_column = st.columns([5, 1])
+    selected_code = selector_column.selectbox(
+        "Commune à consulter",
+        options=[None, *valid_map_codes],
+        format_func=lambda code: (
+            "Vue d’ensemble — aucune commune sélectionnée"
+            if code is None
+            else next(
+                (
+                    f"{feature['properties'].get('nom_commune') or code} ({code})"
+                    for feature in joined_map["features"]
+                    if feature["properties"]["code_insee"] == code
+                ),
+                code,
+            )
+        ),
+        key="territorial_selected_code",
+    )
+    reset_column.button(
+        "Réinitialiser",
+        key="territorial_reset_map_selection",
+        on_click=_reset_commune_map_selection,
+        help="Effacer la commune sélectionnée et revenir à la vue d’ensemble.",
+        width="stretch",
+    )
+
+    selected_details = selected_commune_details(joined_map, selected_code)
+    if selected_details is not None:
+        name = selected_details.get("nom_commune") or selected_code
+        st.subheader(f"{name} — {selected_code}")
+        if selected_details["nombre_diagnostics_exploitables"] is None:
+            st.info("Aucun diagnostic ADEME ne correspond aux filtres actifs pour cette commune.")
+        else:
+            detail_columns = st.columns(3)
+            detail_columns[0].metric(
+                "Diagnostics classés F/G",
+                f"{selected_details['nombre_diagnostics_fg']:,}".replace(",", " "),
+            )
+            detail_columns[1].metric(
+                "Diagnostics classables (A–G)",
+                f"{selected_details['nombre_diagnostics_exploitables']:,}".replace(",", " "),
+            )
+            selected_share = selected_details["part_fg_pct"]
+            detail_columns[2].metric(
+                "Part F/G parmi les classes A–G",
+                "Indisponible" if selected_share is None else f"{selected_share:.2f} %",
+            )
+
+    if territorial.empty:
+        st.info("Aucun diagnostic avec un code INSEE communal exploitable ne correspond aux filtres sélectionnés.")
+    else:
         top_count = min(15, len(territorial))
         top = territorial.head(top_count).copy()
         top["libelle_commune"] = top.apply(
@@ -201,8 +297,8 @@ def main() -> None:
         )
 
     st.info(
-        "Les contours communaux IGN sont préparés dans data/geo/communes_93.geojson et la jointure par code INSEE est validée. "
-        "La carte interactive sera ajoutée dans une étape ultérieure. Source : IGN — ADMIN EXPRESS COG CARTO, Licence Ouverte Etalab 2.0."
+        "Couleurs : nombre de diagnostics F/G. Les communes grisées n’ont aucun diagnostic dans le sous-ensemble filtré. "
+        "Les comptes portent sur des diagnostics, pas sur des logements uniques. Source des contours : IGN — ADMIN EXPRESS COG CARTO, Licence Ouverte Etalab 2.0."
     )
 
     st.header("Caractéristiques des logements")

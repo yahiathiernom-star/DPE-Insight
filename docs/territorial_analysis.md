@@ -43,14 +43,46 @@ uniques. Le contrôle par code exact donne :
 - 0 géométrie sans indicateur ADEME.
 
 `app/geography.py` fournit `join_commune_indicators_to_geojson` pour joindre
-les indicateurs aux propriétés GeoJSON hors du dashboard. La fonction
+les indicateurs aux propriétés GeoJSON par code INSEE exact. La fonction
 conserve les codes comme chaînes, applique uniquement le mapping documenté,
 rejette les clés mal formées ou dupliquées et renvoie le bilan de
-compatibilité. Les différences de code entre sources restent visibles dans ce
-bilan ; aucun rapprochement par nom n’est effectué. Les champs préparés sont
-le code INSEE, le nom de commune, les diagnostics exploitables, les diagnostics
-F/G et la part F/G parmi les diagnostics classés A à G. Cette étape prépare les
-données et ne crée pas de carte.
+compatibilité. Aucun rapprochement par nom n’est effectué. Les propriétés
+préparées comprennent le code, le nom, les diagnostics classables A–G, les
+diagnostics F/G et la part F/G parmi les diagnostics A–G.
+
+## Carte communale
+
+`app/map_visualization.py` construit la carte choroplèthe Plotly à partir du
+GeoJSON joint. Les 39 géométries restent visibles à chaque sélection. La
+couleur représente le nombre de diagnostics ADEME classés F ou G, avec une
+échelle continue jaune-orange-rouge ; une commune sans diagnostic dans le
+sous-ensemble filtré apparaît en gris avec la valeur « Aucune donnée » dans la
+légende. L’affichage est ajusté à la largeur du dashboard et la carte ne
+récupère pas de fond de carte externe.
+
+Le survol montre le nom et le code INSEE, le nombre de diagnostics F/G, le
+nombre de diagnostics classables A–G et leur part F/G. Une sélection de
+commune sur la carte met à jour les indicateurs détaillés sous la carte. Le
+menu « Commune à consulter » permet aussi de sélectionner une commune ; le
+bouton « Réinitialiser » efface la sélection et revient à la vue d’ensemble.
+La carte, les détails, le graphique Top 15 et le tableau réutilisent tous le
+même DataFrame filtré globalement par année et type de logement.
+
+La part F/G est calculée comme `nombre_diagnostics_fg / nombre_diagnostics_exploitables × 100`.
+Le dénominateur compte uniquement les classes énergétiques A à G. S’il est nul,
+la part est indisponible. Une commune sans diagnostic correspondant aux filtres
+conserve sa géométrie, mais ses indicateurs restent vides et son survol
+l’indique explicitement.
+
+Les contours proviennent de l’IGN — ADMIN EXPRESS COG CARTO, sous Licence
+Ouverte Etalab 2.0 ; l’attribution affichée est « IGN — ADMIN EXPRESS COG
+CARTO ». Les manifestes et la procédure de récupération figurent dans
+`data/geo/communes_93_manifest.json` et ci-dessus.
+
+Les comptes sont des diagnostics enregistrés, pas des logements uniques. La
+carte et la part F/G ne mesurent donc pas la prévalence des passoires dans le
+parc immobilier. Aucune donnée ni aucun indicateur INSEE n’est disponible dans
+le dépôt et rien d’INSEE n’est représenté.
 
 Pour mettre à jour le snapshot, récupérer la couche du seul département 93 avec
 le service WFS officiel, puis vérifier le nombre de features, les codes uniques,
