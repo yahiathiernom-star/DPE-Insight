@@ -2,13 +2,26 @@
 
 ## État des données locales
 
-L’inventaire du dépôt trouve les fichiers ADEME bruts et nettoyés, ainsi que
-leurs manifestes et rapport de nettoyage. Aucun fichier de géométrie communal
-GeoJSON, Shapefile ou GeoPackage n’est présent sous `data/`. Les sorties
-d’intégration INSEE (`dpe_insee_communes_93.csv.gz` et
-`dpe_insee_communes_93_indicators.csv.gz`) ainsi que la source INSEE nettoyée
-ne sont pas présentes non plus. Le dashboard ne calcule donc aucun indicateur
-INSEE et n’affiche pas de carte.
+Les données ADEME brutes et nettoyées sont présentes sous `data/raw/` et
+`data/processed/`. Aucun fichier de l’intégration INSEE
+(`dpe_insee_communes_93.csv.gz`,
+`dpe_insee_communes_93_indicators.csv.gz` ou source INSEE nettoyée) n’est
+disponible ; le dashboard ne calcule donc pas d’indicateur INSEE.
+
+Les contours communaux du département 93 sont enregistrés dans
+`data/geo/communes_93.geojson`. Ils ont été extraits le 4 décembre 2026 depuis
+le WFS de l’IGN, couche `ADMINEXPRESS-COG-CARTO.LATEST:commune`, au format
+GeoJSON, avec le filtre `code_insee_du_departement = '93'` et le CRS demandé
+`CRS:84` (longitude, latitude). La couche offre des géométries communales
+généralisées pour la cartographie thématique et utilise les codes et libellés
+du COG annuel. Le fichier contient 39 géométries `MultiPolygon`.
+
+La source est l’IGN, produit ADMIN EXPRESS COG CARTO, sous Licence Ouverte /
+Open License Etalab 2.0. L’attribution est « IGN — ADMIN EXPRESS COG CARTO ».
+La date, l’édition, le filtre et l’empreinte SHA-256 sont conservés dans
+`data/geo/communes_93_manifest.json`. Le fichier local est conservé dans Git
+(environ 128 Ko) afin que la jointure et ses tests soient reproductibles sans
+accès réseau.
 
 Le projet contient déjà une agrégation ADEME par commune dans
 `src/indicators.py`, groupée par libellé de commune. La préparation de
@@ -18,29 +31,40 @@ actuel de Saint-Denis `93066`. Le dashboard reprend cette règle existante et
 agrège les diagnostics classés A à G par code, après application des filtres
 globaux.
 
-## Fichier géographique attendu
+## Compatibilité des codes et jointure
 
-Pour activer une carte sans changer les données ADEME, déposer le fichier
-communal suivant :
+Les 40 codes communaux observés dans les données ADEME comprennent à la fois
+`93059` et `93066`. Après application de la règle existante `93059` → `93066`,
+les indicateurs ADEME comportent 39 codes. Le GeoJSON comporte 39 codes INSEE
+uniques. Le contrôle par code exact donne :
 
-```text
-data/geo/communes_93.geojson
+- 39 communes associées ;
+- 0 code ADEME sans géométrie ;
+- 0 géométrie sans indicateur ADEME.
+
+Une fonction de jointure contrôlée des indicateurs communaux ADEME aux
+propriétés des géométries sera ajoutée pour réutiliser ce contrôle hors du
+dashboard. Elle devra conserver les codes en chaînes, appliquer uniquement le
+mapping communal documenté, rejeter les clés absentes, mal formées ou
+dupliquées et renvoyer le bilan de compatibilité. Cette étape prépare les
+données et ne crée pas de carte.
+
+Pour mettre à jour le snapshot, récupérer la couche du seul département 93 avec
+le service WFS officiel, puis vérifier le nombre de features, les codes uniques,
+les types de géométrie et les différences de jointure avant de remplacer les
+fichiers. Exemple de requête (les paramètres sont encodés par curl) :
+
+```bash
+curl --fail --location --silent --show-error --get 'https://data.geopf.fr/wfs/ows' \
+  --data-urlencode 'SERVICE=WFS' \
+  --data-urlencode 'VERSION=2.0.0' \
+  --data-urlencode 'REQUEST=GetFeature' \
+  --data-urlencode 'TYPENAMES=ADMINEXPRESS-COG-CARTO.LATEST:commune' \
+  --data-urlencode 'OUTPUTFORMAT=application/json' \
+  --data-urlencode 'SRSNAME=CRS:84' \
+  --data-urlencode "CQL_FILTER=code_insee_du_departement='93'" \
+  -o data/geo/communes_93.geojson
 ```
-
-Le GeoJSON devra être une `FeatureCollection` de géométries `Polygon` ou
-`MultiPolygon`, avec une propriété `code_insee` contenant une chaîne de cinq
-caractères par commune. Les clés seront normalisées avec la règle déjà utilisée
-par l’intégration (`93059` vers `93066`) avant la jointure. Chaque code devra
-être unique après cette normalisation et compatible avec `code_insee_ban` dans
-les données ADEME. Un nom de commune dans `properties.commune` est facultatif.
-Les coordonnées devront être en longitude/latitude WGS84.
-
-Avant de tracer la carte, documenter dans ce fichier ou dans le manifeste de la
-géométrie le fournisseur/source du contour et sa licence. Aucune source ni
-licence géographique n’est actuellement identifiée dans le dépôt. La jointure
-devra vérifier les doublons, les codes sans correspondance des deux côtés et
-le nombre de géométries retenues ; une carte ne sera affichée que si ces
-contrôles sont satisfaisants.
 
 ## Interprétation
 

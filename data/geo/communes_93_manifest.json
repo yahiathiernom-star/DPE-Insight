@@ -1,0 +1,24 @@
+{
+  "source": "IGN ADMIN EXPRESS COG CARTO",
+  "edition": "latest available at retrieval (COG 2026)",
+  "service": "WFS Géoplateforme IGN",
+  "endpoint": "https://data.geopf.fr/wfs/ows",
+  "layer": "ADMINEXPRESS-COG-CARTO.LATEST:commune",
+  "format": "GeoJSON",
+  "retrieved_at_utc": "2026-12-04T08:29:44Z",
+  "license": "Licence Ouverte / Open License version 2.0 (Etalab)",
+  "attribution": "IGN — ADMIN EXPRESS COG CARTO",
+  "filter": "code_insee_du_departement = '93'",
+  "crs_requested": "CRS:84 (longitude, latitude)",
+  "feature_count": 39,
+  "geometry_types": ["MultiPolygon"],
+  "commune_code_field": "code_insee",
+  "commune_name_field": "nom_officiel",
+  "file": "communes_93.geojson",
+  "sha256": "b56fb2cb4206fe2f8359a240bc4a17fbec7d4fe3b5cd06d6a4bef6547deed535",
+  "refresh_procedure": "Re-run the WFS GetFeature request documented in docs/territorial_analysis.md; retain the retrieval date, edition, feature count, and checksum in this manifest.",
+  "commune_code_harmonization": {
+    "93059": "93066",
+    "description": "Former Pierrefitte-sur-Seine code to current Saint-Denis code, applied to ADEME indicators as in src/join_insee_ademe.py."
+  }
+}
