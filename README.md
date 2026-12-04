@@ -1,18 +1,19 @@
 # DPE-Insight
 
-Exploratory analysis of energy performance certificates (DPEs) for existing homes in Seine-Saint-Denis (department 93), using open data from the French Agency for Ecological Transition (ADEME).
+DPE-Insight is an exploratory Streamlit dashboard for energy performance certificates (DPEs) recorded in Seine-Saint-Denis (department 93). It uses ADEME open data to help the departmental housing service explore the volume and distribution of diagnostics rated F or G and the housing characteristics recorded alongside them.
 
-## Project scope
+## Project scope and interpretation
 
-- **Territory:** Seine-Saint-Denis (93), at department and municipality level.
-- **Source:** [ADEME — Existing homes DPE records since July 2021](https://data.ademe.fr/datasets/meg-83tjwtg8dyz4vv7h1dqe).
-- **Working definition of an energy-inefficient home:** a DPE energy label of F or G. This definition uses the energy label, not the greenhouse-gas label.
+- **Territory:** Seine-Saint-Denis (93), with commune-level indicators and a map of its 39 communes.
+- **Main source:** [ADEME — existing homes DPE records](https://data.ademe.fr/datasets/meg-83tjwtg8dyz4vv7h1dqe).
+- **Working definition:** an energy-inefficient diagnostic has an energy label F or G. This uses the energy label, not the greenhouse-gas label.
+- **Geometries:** IGN ADMIN EXPRESS COG CARTO, under Licence Ouverte Etalab 2.0. Source and retrieval information are in [`data/geo/communes_93_manifest.json`](data/geo/communes_93_manifest.json).
 
-The project describes recorded DPEs. It does not estimate the full housing stock, identify unique homes, make causal claims, or predict future performance.
+The dashboard describes recorded diagnostics, not an exhaustive census of homes. One home may have more than one DPE. Counts are therefore counts of diagnostics, and the F/G share among classifiable DPEs is not the prevalence of energy-inefficient housing in the housing stock. Characteristic comparisons are descriptive and do not establish causality. INSEE indicators are not currently integrated into the dashboard.
 
-## Setup
+## Quick start
 
-Use Python 3.11 or later. Create and activate a virtual environment, then install the pinned dependencies:
+Use Python 3.11 or later. From the project root, create a virtual environment and install the pinned project dependencies:
 
 ```bash
 python3 -m venv .venv
@@ -21,97 +22,74 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`.
+On Windows PowerShell, activate the environment with:
 
-## Download the data
+```powershell
+.venv\Scripts\Activate.ps1
+```
 
-Raw and processed data are excluded from Git. Each team member downloads a local copy from the [ADEME open-data API](https://data.ademe.fr/data-fair/api/v1/datasets/dpe03existant/lines). The extraction is filtered to department code `93` and contains selected fields only; it excludes street addresses.
+### Prepare the data
 
-Download the complete current extraction:
+The raw ADEME extract and cleaned CSV are local files excluded from Git. If they are not already available, download and clean the department 93 extract:
 
 ```bash
 python src/download.py
+python src/cleaning.py
 ```
 
-For a small API check, write a separate sample so you do not overwrite the complete extraction:
+The dashboard expects the cleaned file at `data/processed/dpe_93_clean.csv.gz`. The download script writes `data/raw/dpe_93.csv.gz` and a manifest; the cleaning script writes the processed CSV and a quality report. ADEME data may change when refreshed, so retain the extraction date and manifest when comparing analyses.
+
+The commune GeoJSON is already included in `data/geo/communes_93.geojson`; no geographic download is required to launch the dashboard.
+
+### Launch the dashboard
+
+From the project root, with the virtual environment active and the processed file present:
 
 ```bash
-python src/download.py --limit 100 --output data/raw/dpe_93_sample.csv.gz
+python3 -m streamlit run app/dashboard.py
 ```
 
-The script writes a compressed CSV and a manifest containing its retrieval time, row count, selected columns, and SHA-256 checksum. ADEME updates the source weekly, so agree on one extraction and do not refresh it during the analysis if you need comparable results.
+Streamlit prints a local URL, usually `http://localhost:8501`. If you already have the processed ADEME file, you can launch the dashboard directly without rerunning the download or cleaning steps.
+
+## Dashboard contents
+
+Global filters for DPE year and housing type apply across the dashboard.
+
+1. **Overview:** total diagnostics, F/G diagnostics, F/G share among classifiable A–G diagnostics, communes covered, and the A–G label distribution.
+2. **Monthly evolution:** number of dated diagnostics per month, with incomplete months identified.
+3. **Territorial distribution:** interactive map of the 39 communes, commune selection and detail, Top 15 ranking, and an expandable full commune table. Commune codes remain text and `93059` is harmonized to `93066`.
+4. **Housing characteristics:** F/G share by construction period with A–G counts; energy-label distribution by main heating energy with category sizes; F/G volume and share by housing type.
+
+F/G shares use classifiable A–G diagnostics as their denominator. The heating-energy category “Électricité” does not distinguish direct electric heating from heat pumps. Missing or unclassifiable values are handled explicitly where relevant.
+
+## Tests and checks
+
+The test suite uses pytest. Install it in the active environment if it is not already available, then run:
+
+```bash
+python -m pip install pytest
+python -m pytest -q
+python -m compileall -q app tests
+git diff --check
+```
 
 ## Project structure
 
 ```text
-data/raw/                 Local ADEME downloads (not tracked by Git)
-data/processed/           Local analysis outputs (not tracked by Git)
-src/download.py           Filtered ADEME data download
-src/cleaning.py           Data cleaning functions
-src/indicators.py         Reusable analysis indicators
-notebooks/                Exploratory analysis
-app/dashboard.py          Streamlit dashboard entry point
-docs/                     Project questions, decisions, anomalies, and post-mortem
+app/dashboard.py          Streamlit entry point and page layout
+app/data.py               Data loading and global filters
+app/metrics.py            Dashboard aggregations and indicator definitions
+app/geography.py          Validated commune-to-GeoJSON join
+app/map_visualization.py  Interactive Plotly commune map
+app/visualizations.py     Housing-characteristic Plotly figures
+src/download.py           ADEME data download
+src/cleaning.py           Data cleaning and quality report
+src/indicators.py         Existing analysis indicators
+data/geo/                 Commune GeoJSON and source manifest
+data/raw/                 Local source extract (not tracked by Git)
+data/processed/           Local cleaned data (not tracked by Git)
+docs/                     Analysis questions, decisions, anomalies, and methods
+tests/                    Dashboard data, metric, map, and visualization tests
 ```
 
-## Clean the data
-
-```bash
-python src/cleaning.py
-```
-
-This writes `data/processed/dpe_93_clean.csv.gz` and a quality report. No row is removed: anomalies are flagged in `flag_*` columns. See `docs/anomalies.md` and `docs/decisions.md`.
-
-The indicators and dashboard are still being built.
-
-## Interpretation limits
-
-- One home may have more than one DPE, so diagnosis counts are not unique-home counts.
-- Recorded DPEs do not represent the entire housing stock.
-- Missing and anomalous values must be documented before analysis.
-- An association between a housing characteristic and a poor DPE label does not establish causation.
----
-
-## ADEME–INSEE Data Integration
-
-The project includes a municipality-level integration of ADEME energy performance certificates and INSEE housing statistics.
-
-### Data sources
-
-**ADEME**
-- Dataset: `dpe03existant`
-- Geographic scope: Seine-Saint-Denis (93)
-- Final extraction: 421,339 DPE records
-- F/G records: 39,537
-
-**INSEE**
-- Dataset: `DS_RP_LOGEMENT_PRINC`
-- Reference year: 2023
-- Geographical vintage: 2026
-- Geographic scope: 39 municipalities
-- Statistical unit: dwelling
-
-### Geographic harmonization
-
-The former Pierrefitte-sur-Seine municipality code (`93059`) was mapped to the current Saint-Denis code (`93066`).
-
-This harmonization ensures that both sources cover the same 39 municipalities.
-
-### Integration method
-
-The datasets are joined using the municipality code:
-
-- ADEME: `code_insee_ban`
-- INSEE: `code_insee`
-
-The integration is performed at municipality level.
-
-INSEE dwelling estimates and ADEME DPE records represent different statistical units. Their values must therefore not be interpreted as directly equivalent.
-
-### Execution
-
-After downloading and cleaning the source datasets, run:
-
-```powershell
-python src/cleaning_insee.py
-python src/join_insee_ademe.py
+The INSEE scripts in `src/` are separate from the dashboard. Their data files are not included in the repository, and the dashboard does not display INSEE indicators.
