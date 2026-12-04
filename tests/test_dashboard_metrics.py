@@ -4,7 +4,11 @@ import pandas as pd
 
 from app.metrics import (
     commune_indicators,
+    construction_period_indicators,
     energy_class_counts,
+    grouped_fg_indicators,
+    heating_energy_label_distribution,
+    housing_type_indicators,
     monthly_diagnostic_counts,
     overview_metrics,
 )
@@ -32,6 +36,16 @@ class OverviewMetricTests(unittest.TestCase):
     def test_fg_share_is_empty_when_no_class_is_exploitable(self):
         data = self.data.assign(etiquette_dpe=[None] * len(self.data))
         self.assertIsNone(overview_metrics(data)["part_fg_pct"])
+
+    def test_commune_kpi_uses_the_same_validated_and_harmonized_codes_as_the_map(self):
+        data = pd.DataFrame(
+            {
+                "etiquette_dpe": ["F", "G", "C", "A"],
+                "code_insee_ban": ["93059", "93066", "93001", "invalid"],
+                "commune": ["Pierrefitte", "Saint-Denis", "Commune", "Invalide"],
+            }
+        )
+        self.assertEqual(overview_metrics(data)["communes"], 2)
 
     def test_energy_class_counts_keep_a_to_g_order_and_zeroes(self):
         result = energy_class_counts(self.data)
@@ -99,6 +113,61 @@ class CommuneIndicatorTests(unittest.TestCase):
         result = commune_indicators(data)
         self.assertTrue(pd.isna(result.loc[0, "part_fg_pct"]))
         self.assertEqual(result.loc[0, "nombre_diagnostics_exploitables"], 0)
+
+
+class HousingCharacteristicMetricTests(unittest.TestCase):
+    def setUp(self):
+        self.data = pd.DataFrame(
+            {
+                "periode_construction": [
+                    "1948-1974", "1948-1974", "avant 1948", None, "1948-1974"
+                ],
+                "energie_chauffage": [
+                    "Gaz naturel", "Gaz naturel", "Fioul", None, "Gaz naturel"
+                ],
+                "type_batiment": ["maison", "maison", "appartement", None, "immeuble"],
+                "etiquette_dpe": ["F", "A", "G", "B", None],
+            }
+        )
+
+    def test_construction_period_uses_a_to_g_denominator_and_order(self):
+        result = construction_period_indicators(self.data)
+        by_period = result.set_index("periode_construction")
+        self.assertEqual(result["periode_construction"].tolist(), [
+            "avant 1948", "1948-1974", "Non renseigné"
+        ])
+        self.assertEqual(by_period.loc["1948-1974", "nombre_diagnostics_exploitables"], 2)
+        self.assertEqual(by_period.loc["1948-1974", "nombre_diagnostics_fg"], 1)
+        self.assertEqual(by_period.loc["1948-1974", "part_fg_pct"], 50.0)
+        self.assertEqual(by_period.loc["Non renseigné", "nombre_diagnostics_exploitables"], 1)
+
+    def test_grouped_fg_metrics_explicitly_handle_missing_categories_and_zero_base(self):
+        data = pd.DataFrame(
+            {"segment": ["A", "A", "B"], "etiquette_dpe": ["G", "A", None]}
+        )
+        result = grouped_fg_indicators(data, "segment").set_index("segment")
+        self.assertEqual(result.loc["A", "nombre_diagnostics_exploitables"], 2)
+        self.assertEqual(result.loc["A", "part_fg_pct"], 50.0)
+        self.assertEqual(result.loc["B", "nombre_diagnostics_exploitables"], 0)
+        self.assertTrue(pd.isna(result.loc["B", "part_fg_pct"]))
+
+    def test_heating_distribution_uses_each_energy_category_a_to_g_denominator(self):
+        result = heating_energy_label_distribution(self.data)
+        gas = result[result["energie_chauffage"] == "Gaz naturel"]
+        self.assertEqual(gas["nombre_diagnostics_exploitables"].unique().tolist(), [2])
+        self.assertEqual(gas["part_pct"].sum(), 100.0)
+        self.assertEqual(
+            gas.loc[gas["classe"] == "F", "nombre_diagnostics"].iloc[0], 1
+        )
+        self.assertIn("Non renseigné", result["energie_chauffage"].tolist())
+
+    def test_housing_type_volumes_and_shares_follow_filtered_rows(self):
+        result = housing_type_indicators(self.data).set_index("type_batiment")
+        self.assertEqual(result.loc["maison", "nombre_diagnostics_fg"], 1)
+        self.assertEqual(result.loc["maison", "nombre_diagnostics_exploitables"], 2)
+        self.assertEqual(result.loc["maison", "part_fg_pct"], 50.0)
+        self.assertEqual(result.loc["immeuble", "nombre_diagnostics_exploitables"], 0)
+        self.assertTrue(pd.isna(result.loc["immeuble", "part_fg_pct"]))
 
 
 if __name__ == "__main__":

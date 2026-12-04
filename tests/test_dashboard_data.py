@@ -22,6 +22,8 @@ class LoadDashboardDataTests(unittest.TestCase):
                     "date_etablissement_dpe": ["2024-06-15"],
                     "code_insee_ban": ["093001"],
                     "commune": ["Commune"],
+                    "periode_construction": ["1948-1974"],
+                    "energie_chauffage": ["Gaz naturel"],
                     "unused_large_field": ["ignored"],
                 }
             ).to_csv(path, index=False, compression="gzip")
@@ -30,6 +32,8 @@ class LoadDashboardDataTests(unittest.TestCase):
 
         self.assertEqual(result.loc[0, "code_insee_ban"], "093001")
         self.assertEqual(int(result.loc[0, "annee_dpe"]), 2024)
+        self.assertEqual(result.loc[0, "periode_construction"], "1948-1974")
+        self.assertEqual(result.loc[0, "energie_chauffage"], "Gaz naturel")
         self.assertNotIn("unused_large_field", result.columns)
 
     def test_missing_file_raises_clear_error(self):

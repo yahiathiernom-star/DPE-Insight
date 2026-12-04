@@ -79,6 +79,34 @@ Ouverte Etalab 2.0 ; l’attribution affichée est « IGN — ADMIN EXPRESS COG
 CARTO ». Les manifestes et la procédure de récupération figurent dans
 `data/geo/communes_93_manifest.json` et ci-dessus.
 
+## Analyses du dashboard
+
+Toutes les analyses utilisent le même sous-ensemble filtré par année de DPE et
+type de logement. Le KPI « communes couvertes » réutilise la validation et
+l’harmonisation des codes de l’agrégation territoriale : seules les communes
+avec un code du 93 valide sont comptées et `93059` est regroupé avec `93066`.
+Le nombre affiché est un nombre de communes ayant des diagnostics dans le
+sous-ensemble, sur un maximum de 39.
+
+| Analyse | Question métier | Mesure et dénominateur |
+|---|---|---|
+| Répartition A–G | Quelles classes sont observées ? | Nombre de diagnostics par classe ; les lignes sans classe A–G n’entrent dans aucune barre. |
+| Série mensuelle | Combien de diagnostics sont enregistrés chaque mois ? | Nombre de diagnostics ayant une date exploitable ; les mois incomplets sont signalés et les dates manquantes exclues. |
+| Carte et Top 15 | Où se trouvent les diagnostics F/G, et quelles communes ont les volumes les plus élevés ? | Nombre de diagnostics F/G par commune. Le survol, le détail sélectionné et le tableau communal donnent aussi la part F/G parmi les diagnostics A–G classables. |
+| Période de construction | Quelle part de diagnostics classables est F/G selon la période déclarée ? | Diagnostics F/G ÷ diagnostics avec classe A–G dans la période ; l’effectif classable est écrit sur chaque barre. |
+| Énergie de chauffage | Quelle est la distribution des classes selon l’énergie principale ? | Part de chaque classe A–G dans les diagnostics A–G classables de la catégorie ; l’effectif de la catégorie est indiqué. |
+| Type de logement | Quels types présentent le plus de diagnostics F/G et quelle part cela représente-t-il ? | Volume F/G et diagnostics F/G ÷ diagnostics classables A–G du type. |
+
+La table des diagnostics individuels et le tableau exhaustif des communes sont
+placés dans des sections repliables afin de garder les synthèses en premier.
+Les résultats sur les caractéristiques décrivent des associations dans les
+diagnostics ADEME. Ils ne démontrent pas de causalité et ne décrivent pas la
+prévalence des passoires dans le parc immobilier. Aucun indicateur INSEE n’est
+calculé.
+La variable d’énergie de chauffage regroupe notamment plusieurs énergies ; la
+catégorie « Électricité » ne permet pas de distinguer chauffage électrique
+direct et pompe à chaleur.
+
 Les comptes sont des diagnostics enregistrés, pas des logements uniques. La
 carte et la part F/G ne mesurent donc pas la prévalence des passoires dans le
 parc immobilier. Aucune donnée ni aucun indicateur INSEE n’est disponible dans

@@ -105,7 +105,13 @@ def build_commune_choropleth(joined_geojson: dict) -> go.Figure:
     )
     figure.update_layout(
         height=500,
-        margin={"l": 0, "r": 0, "t": 10, "b": 0},
+        title={
+            "text": "Nombre de diagnostics F/G par commune",
+            "x": 0.01,
+            "xanchor": "left",
+            "font": {"size": 16},
+        },
+        margin={"l": 0, "r": 0, "t": 42, "b": 0},
         paper_bgcolor="rgba(0,0,0,0)",
         uirevision="dpe93-communes",
     )

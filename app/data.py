@@ -15,6 +15,8 @@ DISPLAY_COLUMNS = (
     "code_insee_ban",
     "commune",
     "type_batiment",
+    "periode_construction",
+    "energie_chauffage",
     "passoire",
     "flag_mois_incomplet",
 )

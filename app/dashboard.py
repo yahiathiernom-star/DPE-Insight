@@ -13,7 +13,10 @@ from app.data import (
 )
 from app.metrics import (
     commune_indicators,
+    construction_period_indicators,
     energy_class_counts,
+    heating_energy_label_distribution,
+    housing_type_indicators,
     monthly_diagnostic_counts,
     overview_metrics,
 )
@@ -22,6 +25,11 @@ from app.map_visualization import (
     build_commune_choropleth,
     selected_commune_code_from_event,
     selected_commune_details,
+)
+from app.visualizations import (
+    build_construction_period_figure,
+    build_heating_energy_figure,
+    build_housing_type_figure,
 )
 
 
@@ -94,7 +102,7 @@ def main() -> None:
         building_types=selected_types,
     )
 
-    st.header("Vue d’ensemble")
+    st.header("A. Vue d’ensemble — quelle est l’ampleur des diagnostics F/G ?")
     if filtered.empty:
         st.warning("Aucun diagnostic ne correspond aux filtres sélectionnés.")
     kpis = overview_metrics(filtered)
@@ -122,9 +130,13 @@ def main() -> None:
     st.plotly_chart(class_figure, width="stretch")
     st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
 
-    st.dataframe(filtered, width="stretch", hide_index=True)
+    with st.expander("Explorer les diagnostics individuels"):
+        st.caption(
+            "Lignes ADEME après filtres globaux. Il s’agit de diagnostics, pas d’un inventaire des logements."
+        )
+        st.dataframe(filtered, width="stretch", hide_index=True)
 
-    st.header("Évolution temporelle")
+    st.header("B. Évolution temporelle — combien de diagnostics sont enregistrés ?")
     monthly = monthly_diagnostic_counts(filtered)
     if monthly.empty:
         st.info("Aucune date de diagnostic exploitable pour tracer l’évolution mensuelle.")
@@ -134,7 +146,7 @@ def main() -> None:
             x="mois",
             y="nombre_diagnostics",
             markers=True,
-            title="Évolution mensuelle du nombre de diagnostics",
+            title="Nombre mensuel de diagnostics DPE enregistrés",
             labels={"mois": "Mois du diagnostic", "nombre_diagnostics": "Nombre de diagnostics"},
         )
         incomplete = monthly[monthly["mois_incomplet"]]
@@ -149,11 +161,20 @@ def main() -> None:
             )
             incomplete_months = ", ".join(incomplete["mois"].dt.strftime("%B %Y"))
             st.warning(f"Le graphique inclut le ou les mois incomplets signalés dans les données : {incomplete_months}.")
-        monthly_figure.update_layout(yaxis_title="Nombre de diagnostics", xaxis_title="Mois du diagnostic")
+        monthly_figure.update_layout(
+            yaxis_title="Nombre de diagnostics ADEME datés",
+            xaxis_title="Mois d’établissement du diagnostic",
+        )
         st.plotly_chart(monthly_figure, width="stretch")
+        missing_dates = int(filtered["date_etablissement_dpe"].isna().sum())
+        st.caption(
+            f"Diagnostics sans date exploitable exclus de la série : {missing_dates:,}. "
+            "Le volume de diagnostics enregistrés ne mesure pas l’évolution du parc immobilier."
+            .replace(",", " ")
+        )
     st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
 
-    st.header("Répartition territoriale")
+    st.header("C. Répartition territoriale — où sont enregistrés les diagnostics F/G ?")
     st.caption(
         "Les résultats portent sur des diagnostics ADEME enregistrés. "
         "Un diagnostic n’équivaut pas à un logement et ces résultats ne décrivent pas exhaustivement le parc immobilier."
@@ -282,27 +303,71 @@ def main() -> None:
             yaxis_title="Commune (code INSEE)",
         )
         st.plotly_chart(commune_figure, width="stretch")
-        st.dataframe(
-            territorial.rename(
-                columns={
-                    "code_insee": "Code INSEE",
-                    "commune": "Commune",
-                    "nombre_diagnostics_exploitables": "Diagnostics exploitables (A–G)",
-                    "nombre_diagnostics_fg": "Diagnostics F/G",
-                    "part_fg_pct": "Part F/G parmi les classes exploitables (%)",
-                }
-            ),
-            width="stretch",
-            hide_index=True,
-        )
+    commune_table = pd.DataFrame(
+        [feature["properties"] for feature in joined_map["features"]]
+    ).rename(
+        columns={
+            "code_insee": "Code INSEE",
+            "nom_commune": "Commune",
+            "nombre_diagnostics_exploitables": "Diagnostics classables A–G",
+            "nombre_diagnostics_fg": "Diagnostics F/G",
+            "part_fg_pct": "Part F/G parmi les classes A–G (%)",
+        }
+    )
+    with st.expander("Consulter le tableau exhaustif des 39 communes"):
+        st.dataframe(commune_table, width="stretch", hide_index=True)
 
     st.info(
         "Couleurs : nombre de diagnostics F/G. Les communes grisées n’ont aucun diagnostic dans le sous-ensemble filtré. "
         "Les comptes portent sur des diagnostics, pas sur des logements uniques. Source des contours : IGN — ADMIN EXPRESS COG CARTO, Licence Ouverte Etalab 2.0."
     )
 
-    st.header("Caractéristiques des logements")
-    st.caption("Section réservée aux analyses des caractéristiques des logements.")
+    st.header("D. Caractéristiques — quels profils de diagnostics sont associés aux classes F/G ?")
+    st.caption(
+        "Les comparaisons sont descriptives et ne démontrent pas de lien de causalité. "
+        "Les dénominateurs sont les diagnostics classables A–G, pas le parc de logements."
+    )
+
+    construction = construction_period_indicators(filtered)
+    st.subheader("Période de construction")
+    st.caption(
+        "Part F/G par période ; le nombre de diagnostics classables A–G est indiqué dans chaque barre. "
+        "Les périodes détaillées suivent les catégories ADEME du nettoyage du projet."
+    )
+    if construction.empty:
+        st.info("Aucun diagnostic ne correspond aux filtres actifs.")
+    else:
+        construction_figure = build_construction_period_figure(construction)
+        st.plotly_chart(construction_figure, width="stretch")
+        st.caption("Source : ADEME, diagnostics DPE nettoyés ; période de construction déclarée dans le diagnostic.")
+
+    heating = heating_energy_label_distribution(filtered)
+    st.subheader("Énergie principale de chauffage")
+    st.caption(
+        "Chaque barre est répartie à 100 % entre les classes A–G au sein de sa catégorie. "
+        "L’effectif classable de chaque catégorie figure dans son libellé et au survol. "
+        "La catégorie Électricité ne distingue pas chauffage électrique direct et pompe à chaleur. "
+        "L’association observée ne permet pas de conclure à un effet causal du chauffage."
+    )
+    if heating.empty:
+        st.info("Aucune classe énergétique exploitable ne correspond aux filtres actifs.")
+    else:
+        heating_figure = build_heating_energy_figure(heating)
+        st.plotly_chart(heating_figure, width="stretch")
+        st.caption("Source : ADEME ; énergie principale de chauffage regroupée selon les catégories documentées du projet.")
+
+    building = housing_type_indicators(filtered)
+    st.subheader("Type de logement")
+    st.caption(
+        "Les barres comparent le nombre de diagnostics F/G ; les étiquettes donnent aussi leur part parmi les diagnostics classables A–G. "
+        "Le nombre classable, dénominateur de cette part, est disponible au survol."
+    )
+    if building.empty:
+        st.info("Aucun diagnostic ne correspond aux filtres actifs.")
+    else:
+        building_figure = build_housing_type_figure(building)
+        st.plotly_chart(building_figure, width="stretch")
+        st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
 
 
 if __name__ == "__main__":

@@ -34,6 +34,7 @@ class CommuneMapTests(unittest.TestCase):
         self.assertIn("Diagnostics F/G", trace.hovertemplate)
         self.assertIn("Diagnostics classables A–G", trace.hovertemplate)
         self.assertIn("Part F/G", trace.hovertemplate)
+        self.assertIn("Nombre de diagnostics F/G par commune", figure.layout.title.text)
         self.assertEqual(figure.layout.height, 500)
 
     def test_map_values_follow_active_year_and_building_type_filters(self):

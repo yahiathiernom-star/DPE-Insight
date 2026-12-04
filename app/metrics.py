@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from src.cleaning import LABELS, PASSOIRE_LABELS
+from src.cleaning import LABELS, PASSOIRE_LABELS, PERIODES
 from src.join_insee_ademe import COMMUNE_CODE_MAPPING
 
 
@@ -17,7 +17,8 @@ def overview_metrics(data: pd.DataFrame) -> dict[str, int | float | None]:
         "diagnostics": int(len(data)),
         "diagnostics_fg": fg_count,
         "part_fg_pct": round(fg_count / valid_count * 100, 2) if valid_count else None,
-        "communes": int(data["code_insee_ban"].nunique(dropna=True)),
+        # Use the same validation and 93059 → 93066 harmonization as the map.
+        "communes": int(len(commune_indicators(data))),
     }
 
 
@@ -114,3 +115,100 @@ def commune_indicators(data: pd.DataFrame) -> pd.DataFrame:
             "part_fg_pct",
         ]
     ]
+
+
+def grouped_fg_indicators(
+    data: pd.DataFrame,
+    dimension: str,
+    category_order: list[str] | None = None,
+) -> pd.DataFrame:
+    """Return DPE totals, classifiable A–G totals, F/G counts and shares by group."""
+    if dimension not in data.columns:
+        raise KeyError(f"Dimension absente des données : {dimension}")
+    if "etiquette_dpe" not in data.columns:
+        raise KeyError("Colonne absente des données : etiquette_dpe")
+
+    work = data[[dimension, "etiquette_dpe"]].copy()
+    work[dimension] = work[dimension].astype("string").fillna("Non renseigné")
+    classifiable = work["etiquette_dpe"].isin(LABELS)
+    work["_classifiable"] = classifiable.astype("int64")
+    work["_fg"] = (
+        work["etiquette_dpe"].isin(PASSOIRE_LABELS) & classifiable
+    ).astype("int64")
+
+    result = (
+        work.groupby(dimension, as_index=False, sort=False, observed=True)
+        .agg(
+            nombre_diagnostics=("etiquette_dpe", "size"),
+            nombre_diagnostics_exploitables=("_classifiable", "sum"),
+            nombre_diagnostics_fg=("_fg", "sum"),
+        )
+    )
+    result["part_fg_pct"] = (
+        result["nombre_diagnostics_fg"]
+        .div(result["nombre_diagnostics_exploitables"].replace(0, float("nan")))
+        .mul(100)
+        .round(2)
+    )
+
+    if category_order is not None and not result.empty:
+        rank = {category: index for index, category in enumerate(category_order)}
+        missing_rank = len(rank)
+        result["_order"] = result[dimension].map(rank).fillna(missing_rank)
+        result = result.sort_values(["_order", dimension]).drop(columns="_order")
+    elif not result.empty:
+        result = result.sort_values(dimension, kind="stable")
+    return result.reset_index(drop=True)
+
+
+def construction_period_indicators(data: pd.DataFrame) -> pd.DataFrame:
+    """Compare F/G DPE counts and shares across the detailed construction periods."""
+    return grouped_fg_indicators(
+        data,
+        "periode_construction",
+        category_order=[*PERIODES, "Non renseigné"],
+    )
+
+
+def heating_energy_label_distribution(data: pd.DataFrame) -> pd.DataFrame:
+    """Return A–G counts and within-energy shares for each heating category."""
+    if "energie_chauffage" not in data.columns:
+        raise KeyError("Colonne absente des données : energie_chauffage")
+    work = data[["energie_chauffage", "etiquette_dpe"]].copy()
+    work["energie_chauffage"] = (
+        work["energie_chauffage"].astype("string").fillna("Non renseigné")
+    )
+    work = work.loc[work["etiquette_dpe"].isin(LABELS)]
+    categories = work["energie_chauffage"].drop_duplicates().tolist()
+    if not categories:
+        return pd.DataFrame(
+            columns=[
+                "energie_chauffage",
+                "classe",
+                "nombre_diagnostics",
+                "nombre_diagnostics_exploitables",
+                "part_pct",
+            ]
+        )
+
+    counts = work.groupby(
+        ["energie_chauffage", "etiquette_dpe"], observed=True
+    ).size()
+    index = pd.MultiIndex.from_product(
+        [categories, LABELS], names=["energie_chauffage", "etiquette_dpe"]
+    )
+    result = counts.reindex(index, fill_value=0).rename("nombre_diagnostics").reset_index()
+    totals = work.groupby("energie_chauffage", observed=True).size()
+    result["nombre_diagnostics_exploitables"] = result["energie_chauffage"].map(totals)
+    result["part_pct"] = (
+        result["nombre_diagnostics"]
+        .div(result["nombre_diagnostics_exploitables"].replace(0, float("nan")))
+        .mul(100)
+        .round(2)
+    )
+    return result.rename(columns={"etiquette_dpe": "classe"})
+
+
+def housing_type_indicators(data: pd.DataFrame) -> pd.DataFrame:
+    """Compare F/G volumes and A–G shares by ADEME building type."""
+    return grouped_fg_indicators(data, "type_batiment")
