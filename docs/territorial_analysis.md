@@ -42,11 +42,14 @@ uniques. Le contrôle par code exact donne :
 - 0 code ADEME sans géométrie ;
 - 0 géométrie sans indicateur ADEME.
 
-Une fonction de jointure contrôlée des indicateurs communaux ADEME aux
-propriétés des géométries sera ajoutée pour réutiliser ce contrôle hors du
-dashboard. Elle devra conserver les codes en chaînes, appliquer uniquement le
-mapping communal documenté, rejeter les clés absentes, mal formées ou
-dupliquées et renvoyer le bilan de compatibilité. Cette étape prépare les
+`app/geography.py` fournit `join_commune_indicators_to_geojson` pour joindre
+les indicateurs aux propriétés GeoJSON hors du dashboard. La fonction
+conserve les codes comme chaînes, applique uniquement le mapping documenté,
+rejette les clés mal formées ou dupliquées et renvoie le bilan de
+compatibilité. Les différences de code entre sources restent visibles dans ce
+bilan ; aucun rapprochement par nom n’est effectué. Les champs préparés sont
+le code INSEE, le nom de commune, les diagnostics exploitables, les diagnostics
+F/G et la part F/G parmi les diagnostics classés A à G. Cette étape prépare les
 données et ne crée pas de carte.
 
 Pour mettre à jour le snapshot, récupérer la couche du seul département 93 avec

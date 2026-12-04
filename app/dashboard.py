@@ -108,10 +108,10 @@ def main() -> None:
         labels={"classe": "Classe énergétique", "nombre_diagnostics": "Nombre de diagnostics"},
     )
     class_figure.update_layout(yaxis_title="Nombre de diagnostics", xaxis_title="Classe énergétique")
-    st.plotly_chart(class_figure, use_container_width=True)
+    st.plotly_chart(class_figure, width="stretch")
     st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
 
-    st.dataframe(filtered, use_container_width=True, hide_index=True)
+    st.dataframe(filtered, width="stretch", hide_index=True)
 
     st.header("Évolution temporelle")
     monthly = monthly_diagnostic_counts(filtered)
@@ -139,7 +139,7 @@ def main() -> None:
             incomplete_months = ", ".join(incomplete["mois"].dt.strftime("%B %Y"))
             st.warning(f"Le graphique inclut le ou les mois incomplets signalés dans les données : {incomplete_months}.")
         monthly_figure.update_layout(yaxis_title="Nombre de diagnostics", xaxis_title="Mois du diagnostic")
-        st.plotly_chart(monthly_figure, use_container_width=True)
+        st.plotly_chart(monthly_figure, width="stretch")
     st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
 
     st.header("Répartition territoriale")
@@ -185,7 +185,7 @@ def main() -> None:
             xaxis_title="Nombre de diagnostics F/G",
             yaxis_title="Commune (code INSEE)",
         )
-        st.plotly_chart(commune_figure, use_container_width=True)
+        st.plotly_chart(commune_figure, width="stretch")
         st.dataframe(
             territorial.rename(
                 columns={
@@ -196,13 +196,13 @@ def main() -> None:
                     "part_fg_pct": "Part F/G parmi les classes exploitables (%)",
                 }
             ),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
 
     st.info(
-        "Carte en attente : aucun fichier communal GeoJSON, Shapefile ou GeoPackage n’est présent dans data/. "
-        "Voir docs/territorial_analysis.md pour le fichier et les clés attendus."
+        "Les contours communaux IGN sont préparés dans data/geo/communes_93.geojson et la jointure par code INSEE est validée. "
+        "La carte interactive sera ajoutée dans une étape ultérieure. Source : IGN — ADMIN EXPRESS COG CARTO, Licence Ouverte Etalab 2.0."
     )
 
     st.header("Caractéristiques des logements")

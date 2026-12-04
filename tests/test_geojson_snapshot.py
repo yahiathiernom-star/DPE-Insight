@@ -1,4 +1,5 @@
 import json
+import hashlib
 import unittest
 from pathlib import Path
 
@@ -36,6 +37,8 @@ class GeoJSONSnapshotTests(unittest.TestCase):
         self.assertIn("Etalab", self.manifest["license"])
         self.assertEqual(self.manifest["commune_code_field"], "code_insee")
         self.assertTrue(self.manifest["retrieved_at_utc"].startswith("2026-12-04"))
+        digest = hashlib.sha256(GEOJSON_PATH.read_bytes()).hexdigest()
+        self.assertEqual(self.manifest["sha256"], digest)
 
     def test_snapshot_codes_cover_current_filtered_ademe_indicators(self):
         indicators = commune_indicators(
