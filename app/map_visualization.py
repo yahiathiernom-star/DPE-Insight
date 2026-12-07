@@ -9,7 +9,7 @@ NO_DATA_VALUE = -1
 NO_DATA_COLOR = "#d9dee5"
 
 
-def build_commune_choropleth(joined_geojson: dict) -> go.Figure:
+def build_commune_choropleth(joined_geojson: dict, height: int = 500) -> go.Figure:
     """Build a responsive choropleth from already joined commune features."""
     features = joined_geojson.get("features", [])
     codes = []
@@ -104,7 +104,7 @@ def build_commune_choropleth(joined_geojson: dict) -> go.Figure:
         bgcolor="rgba(0,0,0,0)",
     )
     figure.update_layout(
-        height=500,
+        height=height,
         title={
             "text": "Nombre de diagnostics F/G par commune",
             "x": 0.01,

@@ -55,6 +55,8 @@ Streamlit prints a local URL, usually `http://localhost:8501`. If you already ha
 
 Global filters for DPE year and housing type apply across the dashboard.
 
+The default overview is arranged for a single desktop screen: diagnostic totals and the A–G distribution appear above the commune map and Top 15 ranking. Monthly evolution, housing-characteristic comparisons, and detailed tables remain available in tabs. On smaller screens the layout allows normal scrolling so that content does not get clipped.
+
 1. **Overview:** total diagnostics, F/G diagnostics, F/G share among classifiable A–G diagnostics, communes covered, and the A–G label distribution.
 2. **Monthly evolution:** number of dated diagnostics per month, with incomplete months identified.
 3. **Territorial distribution:** interactive map of the 39 communes, commune selection and detail, Top 15 ranking, and an expandable full commune table. Commune codes remain text and `93059` is harmonized to `93066`.

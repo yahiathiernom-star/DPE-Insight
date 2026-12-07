@@ -1,8 +1,8 @@
-"""Point d'entrée Streamlit du dashboard DPE Insight."""
+"""One-screen Streamlit dashboard for DPE Insight."""
 
-import streamlit as st
-import plotly.express as px
 import pandas as pd
+import plotly.express as px
+import streamlit as st
 
 from app.data import (
     ALL_VALUES,
@@ -10,6 +10,12 @@ from app.data import (
     MISSING_VALUES,
     filter_dashboard_data,
     load_dashboard_data,
+)
+from app.geography import join_commune_indicators_to_geojson
+from app.map_visualization import (
+    build_commune_choropleth,
+    selected_commune_code_from_event,
+    selected_commune_details,
 )
 from app.metrics import (
     commune_indicators,
@@ -20,12 +26,6 @@ from app.metrics import (
     monthly_diagnostic_counts,
     overview_metrics,
 )
-from app.geography import join_commune_indicators_to_geojson
-from app.map_visualization import (
-    build_commune_choropleth,
-    selected_commune_code_from_event,
-    selected_commune_details,
-)
 from app.visualizations import (
     build_construction_period_figure,
     build_heating_energy_figure,
@@ -34,9 +34,13 @@ from app.visualizations import (
 
 
 @st.cache_data(show_spinner="Chargement des diagnostics…")
-def get_dashboard_data(path: str):
+def get_dashboard_data(path: str) -> pd.DataFrame:
     """Cache les données par chemin de fichier."""
     return load_dashboard_data(path)
+
+
+def _format_count(value: int) -> str:
+    return f"{value:,}".replace(",", " ")
 
 
 def _reset_commune_map_selection() -> None:
@@ -44,25 +48,20 @@ def _reset_commune_map_selection() -> None:
     st.session_state["territorial_map_revision"] += 1
 
 
-def main() -> None:
-    st.set_page_config(page_title="DPE Insight", page_icon="🏠", layout="wide")
-    st.title("DPE Insight")
-    st.subheader("Seine-Saint-Denis (93)")
-    st.caption(
-        "Les données ADEME décrivent les diagnostics enregistrés et ne sont pas "
-        "représentatives de l’ensemble du parc immobilier."
-    )
+def _render_header(data: pd.DataFrame) -> None:
+    first, last = data["date_etablissement_dpe"].min(), data["date_etablissement_dpe"].max()
+    period = "Période ADEME indisponible"
+    if pd.notna(first) and pd.notna(last):
+        period = f"DPE établis de {first:%m/%Y} à {last:%m/%Y}"
 
-    try:
-        data = get_dashboard_data(str(DEFAULT_DATA_PATH))
-    except FileNotFoundError as exc:
-        st.error(f"{exc}. Préparez le fichier avec les étapes de téléchargement et de nettoyage du projet.")
-        st.stop()
-    except (ValueError, OSError) as exc:
-        st.error(f"Erreur lors du chargement des données : {exc}")
-        st.stop()
+    title_column, period_column = st.columns([4, 1])
+    title_column.markdown("# DPE 93 · Seine-Saint-Denis")
+    title_column.caption("Où sont enregistrés les diagnostics énergétiques F/G ?")
+    period_column.markdown(f"<div class='period-label'>{period}</div>", unsafe_allow_html=True)
 
-    st.sidebar.header("Filtres")
+
+def _render_filters(data: pd.DataFrame) -> tuple[list, list | None]:
+    st.sidebar.header("Filtres globaux")
     years = sorted(data["annee_dpe"].dropna().astype(int).unique().tolist())
     year_options = [ALL_VALUES, *years]
     year_labels = {ALL_VALUES: "Toutes les années"}
@@ -78,8 +77,7 @@ def main() -> None:
     )
 
     selected_types = None
-    has_building_type = "type_batiment" in data.columns
-    if has_building_type:
+    if "type_batiment" in data.columns:
         building_types = sorted(data["type_batiment"].dropna().unique().tolist())
         type_options = [ALL_VALUES, *building_types]
         type_labels = {ALL_VALUES: "Tous les types"}
@@ -93,141 +91,267 @@ def main() -> None:
             default=[ALL_VALUES],
             format_func=lambda value: type_labels[value],
         )
-    else:
-        st.sidebar.info("Le type de logement n’est pas disponible dans les données.")
+    return selected_years, selected_types
 
-    filtered = filter_dashboard_data(
-        data,
-        years=selected_years,
-        building_types=selected_types,
-    )
 
-    st.header("A. Vue d’ensemble — quelle est l’ampleur des diagnostics F/G ?")
-    if filtered.empty:
-        st.warning("Aucun diagnostic ne correspond aux filtres sélectionnés.")
-    kpis = overview_metrics(filtered)
-    columns = st.columns(4)
-    columns[0].metric("Diagnostics DPE", f"{kpis['diagnostics']:,}".replace(",", " "))
-    columns[1].metric("Diagnostics classés F ou G", f"{kpis['diagnostics_fg']:,}".replace(",", " "))
-    share = "—" if kpis["part_fg_pct"] is None else f"{kpis['part_fg_pct']:.2f} %"
-    columns[2].metric("Part F/G parmi les classes A à G renseignées", share)
-    columns[3].metric("Communes couvertes", f"{kpis['communes']:,}".replace(",", " "))
-    st.caption(
-        "La part F/G concerne uniquement les diagnostics ADEME filtrés avec une classe A à G exploitable. "
-        "Elle ne mesure pas la proportion de passoires dans le parc immobilier."
-    )
-
+def _render_overview(filtered: pd.DataFrame, joined_map: dict, valid_codes: list[str], map_key: str) -> None:
+    metrics = overview_metrics(filtered)
     classes = energy_class_counts(filtered)
-    class_figure = px.bar(
-        classes,
-        x="classe",
-        y="nombre_diagnostics",
-        category_orders={"classe": list("ABCDEFG")},
-        title="Diagnostics par classe énergétique",
-        labels={"classe": "Classe énergétique", "nombre_diagnostics": "Nombre de diagnostics"},
-    )
-    class_figure.update_layout(yaxis_title="Nombre de diagnostics", xaxis_title="Classe énergétique")
-    st.plotly_chart(class_figure, width="stretch")
-    st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
 
-    with st.expander("Explorer les diagnostics individuels"):
-        st.caption(
-            "Lignes ADEME après filtres globaux. Il s’agit de diagnostics, pas d’un inventaire des logements."
+    metric_column, fg_column, classes_column = st.columns([1, 1, 1.35], gap="small")
+    with metric_column.container(border=True):
+        st.metric("Diagnostics analysés", _format_count(metrics["diagnostics"]))
+        st.caption(f"{metrics['communes']} communes couvertes après harmonisation")
+    with fg_column.container(border=True):
+        st.metric("Diagnostics classés F/G", _format_count(metrics["diagnostics_fg"]))
+        share = "Indisponible" if metrics["part_fg_pct"] is None else f"{metrics['part_fg_pct']:.2f} %"
+        st.caption(f"{share} des diagnostics avec une classe A–G")
+    with classes_column.container(border=True):
+        st.markdown("**Répartition des classes A–G**")
+        class_figure = px.bar(
+            classes,
+            x="classe",
+            y="nombre_diagnostics",
+            category_orders={"classe": list("ABCDEFG")},
+            color="classe",
+            color_discrete_map={
+                "A": "#168a45", "B": "#55a84f", "C": "#a4bf42",
+                "D": "#f2d13d", "E": "#f2a13a", "F": "#e76a32", "G": "#c93632",
+            },
+            labels={"classe": "Classe", "nombre_diagnostics": "Diagnostics"},
         )
-        st.dataframe(filtered, width="stretch", hide_index=True)
+        class_figure.update_layout(
+            height=135,
+            margin={"l": 5, "r": 5, "t": 0, "b": 5},
+            xaxis_title=None,
+            yaxis_title=None,
+            showlegend=False,
+            font={"size": 10},
+        )
+        class_figure.update_yaxes(tickformat="~s", nticks=3)
+        st.plotly_chart(class_figure, width="stretch", height=135, config={"displayModeBar": False})
 
-    st.header("B. Évolution temporelle — combien de diagnostics sont enregistrés ?")
+    map_column, ranking_column = st.columns([1.15, 1], gap="medium")
+
+    def capture_commune_selection() -> None:
+        st.session_state["territorial_selected_code"] = selected_commune_code_from_event(
+            st.session_state.get(map_key), valid_codes
+        )
+
+    with map_column:
+        st.plotly_chart(
+            build_commune_choropleth(joined_map, height=330),
+            width="stretch",
+            height=330,
+            key=map_key,
+            on_select=capture_commune_selection,
+            selection_mode="points",
+            config={"scrollZoom": False, "displaylogo": False, "displayModeBar": False},
+            alt="Carte des 39 communes, colorées selon le nombre de diagnostics DPE F/G.",
+        )
+    with ranking_column:
+        territorial = commune_indicators(filtered)
+        if territorial.empty:
+            st.info("Aucun diagnostic communal ne correspond aux filtres sélectionnés.")
+        else:
+            top = territorial.head(15).copy()
+            top["libelle_commune"] = top.apply(
+                lambda row: f"{row['commune']} ({row['code_insee']})"
+                if pd.notna(row["commune"])
+                else row["code_insee"],
+                axis=1,
+            )
+            figure = px.bar(
+                top.sort_values("nombre_diagnostics_fg"),
+                x="nombre_diagnostics_fg",
+                y="libelle_commune",
+                orientation="h",
+                title="Top 15 communes · diagnostics F/G",
+                labels={
+                    "nombre_diagnostics_fg": "Diagnostics F/G",
+                    "libelle_commune": "Commune (code INSEE)",
+                },
+                hover_data={
+                    "code_insee": True,
+                    "nombre_diagnostics_exploitables": True,
+                    "part_fg_pct": ":.2f",
+                    "libelle_commune": False,
+                },
+            )
+            figure.update_layout(
+                height=330,
+                margin={"l": 4, "r": 8, "t": 45, "b": 8},
+                xaxis_title="Nombre de diagnostics F/G",
+                yaxis_title=None,
+                font={"size": 10},
+            )
+            st.plotly_chart(
+                figure,
+                width="stretch",
+                height=330,
+                config={"displayModeBar": False},
+            )
+
+
+def _render_temporal_analysis(filtered: pd.DataFrame) -> None:
     monthly = monthly_diagnostic_counts(filtered)
     if monthly.empty:
         st.info("Aucune date de diagnostic exploitable pour tracer l’évolution mensuelle.")
-    else:
-        monthly_figure = px.line(
-            monthly,
-            x="mois",
-            y="nombre_diagnostics",
-            markers=True,
-            title="Nombre mensuel de diagnostics DPE enregistrés",
-            labels={"mois": "Mois du diagnostic", "nombre_diagnostics": "Nombre de diagnostics"},
-        )
-        incomplete = monthly[monthly["mois_incomplet"]]
-        if not incomplete.empty:
-            monthly_figure.add_scatter(
-                x=incomplete["mois"],
-                y=incomplete["nombre_diagnostics"],
-                mode="markers",
-                marker={"color": "#d62728", "size": 10, "symbol": "diamond"},
-                name="Mois incomplet",
-                hovertemplate="%{x|%B %Y}<br>%{y} diagnostics<br>Mois incomplet<extra></extra>",
-            )
-            incomplete_months = ", ".join(incomplete["mois"].dt.strftime("%B %Y"))
-            st.warning(f"Le graphique inclut le ou les mois incomplets signalés dans les données : {incomplete_months}.")
-        monthly_figure.update_layout(
-            yaxis_title="Nombre de diagnostics ADEME datés",
-            xaxis_title="Mois d’établissement du diagnostic",
-        )
-        st.plotly_chart(monthly_figure, width="stretch")
-        missing_dates = int(filtered["date_etablissement_dpe"].isna().sum())
-        st.caption(
-            f"Diagnostics sans date exploitable exclus de la série : {missing_dates:,}. "
-            "Le volume de diagnostics enregistrés ne mesure pas l’évolution du parc immobilier."
-            .replace(",", " ")
-        )
-    st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
+        return
 
-    st.header("C. Répartition territoriale — où sont enregistrés les diagnostics F/G ?")
-    st.caption(
-        "Les résultats portent sur des diagnostics ADEME enregistrés. "
-        "Un diagnostic n’équivaut pas à un logement et ces résultats ne décrivent pas exhaustivement le parc immobilier."
+    figure = px.line(
+        monthly,
+        x="mois",
+        y="nombre_diagnostics",
+        markers=True,
+        title="Nombre mensuel de diagnostics DPE enregistrés",
+        labels={
+            "mois": "Mois d’établissement du diagnostic",
+            "nombre_diagnostics": "Diagnostics ADEME datés",
+        },
     )
-    territorial = commune_indicators(filtered)
-    if not territorial.empty:
-        st.caption(
-            "Les diagnostics sans code INSEE valide du département 93 sont exclus de l’agrégation. "
-            "Les dénominateurs ne comptent que les diagnostics classés de A à G. "
-            "Le code 93059 est harmonisé vers 93066 selon la règle déjà utilisée pour l’intégration INSEE."
+    incomplete = monthly[monthly["mois_incomplet"]]
+    if not incomplete.empty:
+        figure.add_scatter(
+            x=incomplete["mois"],
+            y=incomplete["nombre_diagnostics"],
+            mode="markers",
+            marker={"color": "#d62728", "size": 10, "symbol": "diamond"},
+            name="Mois incomplet",
+            hovertemplate="%{x|%B %Y}<br>%{y} diagnostics<br>Mois incomplet<extra></extra>",
         )
+        month_labels = ", ".join(incomplete["mois"].dt.strftime("%B %Y"))
+        st.warning(f"Le graphique inclut le ou les mois incomplets : {month_labels}.")
+    figure.update_layout(height=520, xaxis_title="Mois", yaxis_title="Nombre de diagnostics ADEME datés")
+    st.plotly_chart(figure, width="stretch", height=520, config={"displayModeBar": False})
+    missing_dates = int(filtered["date_etablissement_dpe"].isna().sum())
+    st.caption(
+        f"Dates manquantes exclues : {_format_count(missing_dates)}. "
+        "Le volume de diagnostics enregistrés ne mesure pas l’évolution du parc immobilier. "
+        "Source : ADEME."
+    )
 
+
+def _render_characteristics(filtered: pd.DataFrame) -> None:
+    period_tab, heating_tab, type_tab = st.tabs(
+        ["Construction", "Énergie de chauffage", "Type de logement"]
+    )
+    with period_tab:
+        construction = construction_period_indicators(filtered)
+        if construction.empty:
+            st.info("Aucun diagnostic ne correspond aux filtres actifs.")
+        else:
+            figure = build_construction_period_figure(construction)
+            figure.update_layout(height=500)
+            st.caption(
+                "Part F/G parmi les diagnostics classables A–G. Chaque barre indique aussi l’effectif classable. "
+                "Source : ADEME."
+            )
+            st.plotly_chart(figure, width="stretch", height=500, config={"displayModeBar": False})
+    with heating_tab:
+        heating = heating_energy_label_distribution(filtered)
+        if heating.empty:
+            st.info("Aucune classe énergétique exploitable ne correspond aux filtres actifs.")
+        else:
+            figure = build_heating_energy_figure(heating)
+            figure.update_layout(height=500)
+            st.caption(
+                "Part de chaque classe A–G dans sa catégorie. Les effectifs apparaissent dans les libellés et au survol. "
+                "Électricité ne distingue pas chauffage direct et pompe à chaleur. Association descriptive, sans causalité. "
+                "Source : ADEME."
+            )
+            st.plotly_chart(figure, width="stretch", height=500, config={"displayModeBar": False})
+    with type_tab:
+        building = housing_type_indicators(filtered)
+        if building.empty:
+            st.info("Aucun diagnostic ne correspond aux filtres actifs.")
+        else:
+            figure = build_housing_type_figure(building)
+            figure.update_layout(height=500)
+            st.caption(
+                "Volumes F/G et parts parmi les diagnostics classables A–G. Les comptes portent sur des diagnostics, pas des logements. "
+                "Source : ADEME."
+            )
+            st.plotly_chart(figure, width="stretch", height=500, config={"displayModeBar": False})
+
+
+def _render_data_tables(filtered: pd.DataFrame, joined_map: dict) -> None:
+    commune_table = pd.DataFrame(
+        [feature["properties"] for feature in joined_map["features"]]
+    ).rename(
+        columns={
+            "code_insee": "Code INSEE",
+            "nom_commune": "Commune",
+            "nombre_diagnostics_exploitables": "Diagnostics classables A–G",
+            "nombre_diagnostics_fg": "Diagnostics F/G",
+            "part_fg_pct": "Part F/G parmi les classes A–G (%)",
+        }
+    )
+    st.dataframe(commune_table, width="stretch", hide_index=True)
+    with st.expander("Explorer les diagnostics individuels"):
+        st.caption("Lignes ADEME après application des filtres globaux.")
+        st.dataframe(filtered, width="stretch", hide_index=True)
+
+
+def main() -> None:
+    st.set_page_config(page_title="DPE Insight · Seine-Saint-Denis", page_icon="🏠", layout="wide")
+    st.markdown(
+        """
+        <style>
+        .block-container {max-width: 100%; padding-top: .55rem; padding-bottom: .35rem;}
+        .period-label {text-align: right; padding-top: 1.15rem; color: #536273; font-size: .9rem;}
+        [data-testid="stMetric"] {padding: .1rem .15rem;}
+        [data-testid="stTabs"] button {font-weight: 600;}
+        @media (min-width: 1200px) and (min-height: 760px) {
+          [data-testid="stAppViewContainer"] {height: 100vh; overflow: hidden;}
+          [data-testid="stMain"] {height: calc(100vh - 2.5rem); overflow: hidden;}
+          [data-testid="stMainBlockContainer"] {height: 100%; overflow: hidden;}
+        }
+        @media (max-width: 1199px), (max-height: 759px) {
+          [data-testid="stMain"] {overflow-y: auto;}
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    try:
+        data = get_dashboard_data(str(DEFAULT_DATA_PATH))
+    except FileNotFoundError as exc:
+        st.error(f"{exc}. Préparez le fichier avec les étapes de téléchargement et de nettoyage du projet.")
+        st.stop()
+    except (ValueError, OSError) as exc:
+        st.error(f"Erreur lors du chargement des données : {exc}")
+        st.stop()
+
+    _render_header(data)
+    selected_years, selected_types = _render_filters(data)
+    filtered = filter_dashboard_data(data, years=selected_years, building_types=selected_types)
+
+    if filtered.empty:
+        st.sidebar.info("Aucun diagnostic ne correspond aux filtres sélectionnés.")
+
+    territorial = commune_indicators(filtered)
     joined_map, map_report = join_commune_indicators_to_geojson(territorial)
-    unmatched_ademe = map_report["codes_ademe_sans_geometrie"]
-    unmatched_geometry = map_report["codes_geometries_sans_indicateur_ademe"]
-    if unmatched_ademe or unmatched_geometry:
-        st.warning(
-            "La jointure cartographique n’est pas complète. "
-            f"Codes ADEME sans géométrie : {', '.join(unmatched_ademe) or 'aucun'} ; "
-            f"géométries sans indicateur ADEME : {', '.join(unmatched_geometry) or 'aucune'}."
-        )
-    valid_map_codes = [
-        feature["properties"]["code_insee"] for feature in joined_map["features"]
-    ]
+    if map_report["codes_ademe_sans_geometrie"] or map_report["codes_geometries_sans_indicateur_ademe"]:
+        st.warning("La jointure de communes présente des codes sans correspondance. Consultez la table détaillée.")
+    valid_codes = [feature["properties"]["code_insee"] for feature in joined_map["features"]]
+
     if "territorial_selected_code" not in st.session_state:
         st.session_state["territorial_selected_code"] = None
     if "territorial_map_revision" not in st.session_state:
         st.session_state["territorial_map_revision"] = 0
     map_key = f"territorial_commune_map_{st.session_state['territorial_map_revision']}"
 
-    def capture_commune_map_selection() -> None:
+    def capture_commune_selection() -> None:
         event = st.session_state.get(map_key)
-        st.session_state["territorial_selected_code"] = selected_commune_code_from_event(
-            event, valid_map_codes
-        )
+        st.session_state["territorial_selected_code"] = selected_commune_code_from_event(event, valid_codes)
 
-    commune_map = build_commune_choropleth(joined_map)
-    st.plotly_chart(
-        commune_map,
-        width="stretch",
-        key=map_key,
-        on_select=capture_commune_map_selection,
-        selection_mode="points",
-        config={"scrollZoom": False, "displaylogo": False},
-        alt="Carte choroplèthe des 39 communes, colorées selon le nombre de diagnostics DPE F/G.",
-    )
-
-    selector_column, reset_column = st.columns([5, 1])
-    selected_code = selector_column.selectbox(
+    selected_code = st.sidebar.selectbox(
         "Commune à consulter",
-        options=[None, *valid_map_codes],
+        options=[None, *valid_codes],
         format_func=lambda code: (
-            "Vue d’ensemble — aucune commune sélectionnée"
+            "Aucune commune sélectionnée"
             if code is None
             else next(
                 (
@@ -240,134 +364,47 @@ def main() -> None:
         ),
         key="territorial_selected_code",
     )
-    reset_column.button(
-        "Réinitialiser",
+    st.sidebar.button(
+        "Réinitialiser la commune",
         key="territorial_reset_map_selection",
         on_click=_reset_commune_map_selection,
-        help="Effacer la commune sélectionnée et revenir à la vue d’ensemble.",
-        width="stretch",
+        help="Effacer la commune sélectionnée sur la carte.",
+        use_container_width=True,
     )
-
-    selected_details = selected_commune_details(joined_map, selected_code)
-    if selected_details is not None:
-        name = selected_details.get("nom_commune") or selected_code
-        st.subheader(f"{name} — {selected_code}")
-        if selected_details["nombre_diagnostics_exploitables"] is None:
-            st.info("Aucun diagnostic ADEME ne correspond aux filtres actifs pour cette commune.")
+    selected = selected_commune_details(joined_map, selected_code)
+    if selected is not None:
+        st.sidebar.divider()
+        st.sidebar.markdown(f"**{selected.get('nom_commune') or selected_code}**")
+        if selected["nombre_diagnostics_exploitables"] is None:
+            st.sidebar.caption("Aucun diagnostic sous les filtres actifs.")
         else:
-            detail_columns = st.columns(3)
-            detail_columns[0].metric(
-                "Diagnostics classés F/G",
-                f"{selected_details['nombre_diagnostics_fg']:,}".replace(",", " "),
-            )
-            detail_columns[1].metric(
-                "Diagnostics classables (A–G)",
-                f"{selected_details['nombre_diagnostics_exploitables']:,}".replace(",", " "),
-            )
-            selected_share = selected_details["part_fg_pct"]
-            detail_columns[2].metric(
-                "Part F/G parmi les classes A–G",
-                "Indisponible" if selected_share is None else f"{selected_share:.2f} %",
+            st.sidebar.metric("Diagnostics F/G", _format_count(selected["nombre_diagnostics_fg"]))
+            st.sidebar.metric("Diagnostics classables A–G", _format_count(selected["nombre_diagnostics_exploitables"]))
+            selected_share = selected["part_fg_pct"]
+            st.sidebar.caption(
+                "Part F/G : indisponible"
+                if selected_share is None
+                else f"Part F/G parmi les classes A–G : {selected_share:.2f} %"
             )
 
-    if territorial.empty:
-        st.info("Aucun diagnostic avec un code INSEE communal exploitable ne correspond aux filtres sélectionnés.")
-    else:
-        top_count = min(15, len(territorial))
-        top = territorial.head(top_count).copy()
-        top["libelle_commune"] = top.apply(
-            lambda row: f"{row['commune']} ({row['code_insee']})"
-            if pd.notna(row["commune"])
-            else row["code_insee"],
-            axis=1,
+    overview_tab, temporal_tab, characteristics_tab, data_tab = st.tabs(
+        ["Vue d’ensemble", "Évolution mensuelle", "Caractéristiques", "Données détaillées"]
+    )
+    with overview_tab:
+        if filtered.empty:
+            st.warning("Aucun diagnostic ne correspond aux filtres sélectionnés.")
+        _render_overview(filtered, joined_map, valid_codes, map_key)
+        st.caption(
+            "Source : ADEME et contours IGN ADMIN EXPRESS COG CARTO. Les chiffres comptent des diagnostics, "
+            "pas des logements uniques. La part F/G ne mesure pas la prévalence dans le parc immobilier."
         )
-        commune_figure = px.bar(
-            top.sort_values("nombre_diagnostics_fg"),
-            x="nombre_diagnostics_fg",
-            y="libelle_commune",
-            orientation="h",
-            title=f"Top {top_count} communes par nombre de diagnostics F/G",
-            labels={
-                "nombre_diagnostics_fg": "Nombre de diagnostics F/G",
-                "libelle_commune": "Commune (code INSEE)",
-            },
-            hover_data={
-                "code_insee": True,
-                "nombre_diagnostics_exploitables": True,
-                "part_fg_pct": ":.2f",
-                "libelle_commune": False,
-            },
-        )
-        commune_figure.update_layout(
-            xaxis_title="Nombre de diagnostics F/G",
-            yaxis_title="Commune (code INSEE)",
-        )
-        st.plotly_chart(commune_figure, width="stretch")
-    commune_table = pd.DataFrame(
-        [feature["properties"] for feature in joined_map["features"]]
-    ).rename(
-        columns={
-            "code_insee": "Code INSEE",
-            "nom_commune": "Commune",
-            "nombre_diagnostics_exploitables": "Diagnostics classables A–G",
-            "nombre_diagnostics_fg": "Diagnostics F/G",
-            "part_fg_pct": "Part F/G parmi les classes A–G (%)",
-        }
-    )
-    with st.expander("Consulter le tableau exhaustif des 39 communes"):
-        st.dataframe(commune_table, width="stretch", hide_index=True)
-
-    st.info(
-        "Couleurs : nombre de diagnostics F/G. Les communes grisées n’ont aucun diagnostic dans le sous-ensemble filtré. "
-        "Les comptes portent sur des diagnostics, pas sur des logements uniques. Source des contours : IGN — ADMIN EXPRESS COG CARTO, Licence Ouverte Etalab 2.0."
-    )
-
-    st.header("D. Caractéristiques — quels profils de diagnostics sont associés aux classes F/G ?")
-    st.caption(
-        "Les comparaisons sont descriptives et ne démontrent pas de lien de causalité. "
-        "Les dénominateurs sont les diagnostics classables A–G, pas le parc de logements."
-    )
-
-    construction = construction_period_indicators(filtered)
-    st.subheader("Période de construction")
-    st.caption(
-        "Part F/G par période ; le nombre de diagnostics classables A–G est indiqué dans chaque barre. "
-        "Les périodes détaillées suivent les catégories ADEME du nettoyage du projet."
-    )
-    if construction.empty:
-        st.info("Aucun diagnostic ne correspond aux filtres actifs.")
-    else:
-        construction_figure = build_construction_period_figure(construction)
-        st.plotly_chart(construction_figure, width="stretch")
-        st.caption("Source : ADEME, diagnostics DPE nettoyés ; période de construction déclarée dans le diagnostic.")
-
-    heating = heating_energy_label_distribution(filtered)
-    st.subheader("Énergie principale de chauffage")
-    st.caption(
-        "Chaque barre est répartie à 100 % entre les classes A–G au sein de sa catégorie. "
-        "L’effectif classable de chaque catégorie figure dans son libellé et au survol. "
-        "La catégorie Électricité ne distingue pas chauffage électrique direct et pompe à chaleur. "
-        "L’association observée ne permet pas de conclure à un effet causal du chauffage."
-    )
-    if heating.empty:
-        st.info("Aucune classe énergétique exploitable ne correspond aux filtres actifs.")
-    else:
-        heating_figure = build_heating_energy_figure(heating)
-        st.plotly_chart(heating_figure, width="stretch")
-        st.caption("Source : ADEME ; énergie principale de chauffage regroupée selon les catégories documentées du projet.")
-
-    building = housing_type_indicators(filtered)
-    st.subheader("Type de logement")
-    st.caption(
-        "Les barres comparent le nombre de diagnostics F/G ; les étiquettes donnent aussi leur part parmi les diagnostics classables A–G. "
-        "Le nombre classable, dénominateur de cette part, est disponible au survol."
-    )
-    if building.empty:
-        st.info("Aucun diagnostic ne correspond aux filtres actifs.")
-    else:
-        building_figure = build_housing_type_figure(building)
-        st.plotly_chart(building_figure, width="stretch")
-        st.caption("Source : ADEME, diagnostics de performance énergétique des logements existants, extraction locale du projet.")
+    with temporal_tab:
+        _render_temporal_analysis(filtered)
+    with characteristics_tab:
+        st.caption("Comparaisons descriptives. Elles ne démontrent pas de lien de causalité.")
+        _render_characteristics(filtered)
+    with data_tab:
+        _render_data_tables(filtered, joined_map)
 
 
 if __name__ == "__main__":
