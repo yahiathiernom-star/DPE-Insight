@@ -6,6 +6,7 @@ from app.data import filter_dashboard_data, load_dashboard_data
 from app.geography import join_commune_indicators_to_geojson
 from app.map_visualization import (
     NO_DATA_VALUE,
+    NO_CLASSIFIABLE_VALUE,
     build_commune_choropleth,
     selected_commune_code_from_event,
     selected_commune_details,
@@ -36,6 +37,23 @@ class CommuneMapTests(unittest.TestCase):
         self.assertIn("Part F/G", trace.hovertemplate)
         self.assertIn("Nombre de diagnostics F/G par commune", figure.layout.title.text)
         self.assertEqual(figure.layout.height, 500)
+
+    def test_map_distinguishes_zero_no_data_and_no_classifiable_labels(self):
+        joined = {
+            "features": [
+                {"properties": {"code_insee": "93001", "nom_commune": "A", "nombre_diagnostics": 2, "nombre_diagnostics_exploitables": 2, "nombre_diagnostics_fg": 0, "part_fg_pct": 0.0}},
+                {"properties": {"code_insee": "93002", "nom_commune": "B", "nombre_diagnostics": None, "nombre_diagnostics_exploitables": None, "nombre_diagnostics_fg": None, "part_fg_pct": None}},
+                {"properties": {"code_insee": "93003", "nom_commune": "C", "nombre_diagnostics": 3, "nombre_diagnostics_exploitables": 0, "nombre_diagnostics_fg": 0, "part_fg_pct": None}},
+            ]
+        }
+        figure = build_commune_choropleth(joined)
+        trace = figure.data[0]
+
+        self.assertEqual(list(trace.z), [0, NO_DATA_VALUE, NO_CLASSIFIABLE_VALUE])
+        self.assertIn("Diagnostics classables A–G", trace.hovertemplate)
+        self.assertIn("Aucun DPE sous filtres", " ".join(a.text for a in figure.layout.annotations))
+        self.assertIn("aucune classe A–G", " ".join(a.text for a in figure.layout.annotations))
+        self.assertIn("0 diagnostic F/G", " ".join(a.text for a in figure.layout.annotations))
 
     def test_map_values_follow_active_year_and_building_type_filters(self):
         filtered = filter_dashboard_data(

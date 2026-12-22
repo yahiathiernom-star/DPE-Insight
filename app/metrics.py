@@ -33,10 +33,18 @@ def monthly_diagnostic_counts(data: pd.DataFrame) -> pd.DataFrame:
     dated = data.loc[data["date_etablissement_dpe"].notna()].copy()
     if dated.empty:
         return pd.DataFrame(
-            columns=["mois", "nombre_diagnostics", "mois_incomplet"]
+            columns=[
+                "mois", "nombre_diagnostics", "nombre_diagnostics_exploitables",
+                "nombre_diagnostics_fg", "part_fg_pct", "mois_incomplet",
+            ]
         )
 
     dated["mois"] = dated["date_etablissement_dpe"].dt.to_period("M").dt.to_timestamp()
+    if "etiquette_dpe" not in dated.columns:
+        dated["etiquette_dpe"] = pd.NA
+    classifiable = dated["etiquette_dpe"].isin(LABELS)
+    dated["_classifiable"] = classifiable.astype("int64")
+    dated["_fg"] = (dated["etiquette_dpe"].isin(PASSOIRE_LABELS) & classifiable).astype("int64")
     if "flag_mois_incomplet" in dated.columns:
         incomplete = dated["flag_mois_incomplet"].fillna(False).astype(bool)
     else:
@@ -47,10 +55,18 @@ def monthly_diagnostic_counts(data: pd.DataFrame) -> pd.DataFrame:
         dated.groupby("mois", as_index=False, sort=True)
         .agg(
             nombre_diagnostics=("date_etablissement_dpe", "size"),
+            nombre_diagnostics_exploitables=("_classifiable", "sum"),
+            nombre_diagnostics_fg=("_fg", "sum"),
             mois_incomplet=("_incomplet", "any"),
         )
         .sort_values("mois")
         .reset_index(drop=True)
+    )
+    result["part_fg_pct"] = (
+        result["nombre_diagnostics_fg"]
+        .div(result["nombre_diagnostics_exploitables"].replace(0, float("nan")))
+        .mul(100)
+        .round(2)
     )
     return result
 
@@ -70,6 +86,7 @@ def commune_indicators(data: pd.DataFrame) -> pd.DataFrame:
             columns=[
                 "code_insee",
                 "commune",
+                "nombre_diagnostics",
                 "nombre_diagnostics_exploitables",
                 "nombre_diagnostics_fg",
                 "part_fg_pct",
@@ -82,6 +99,7 @@ def commune_indicators(data: pd.DataFrame) -> pd.DataFrame:
     work["_fg"] = work["etiquette_dpe"].isin(PASSOIRE_LABELS) & valid_classes
 
     aggregations = {
+        "nombre_diagnostics": ("etiquette_dpe", "size"),
         "nombre_diagnostics_exploitables": ("_exploitable", "sum"),
         "nombre_diagnostics_fg": ("_fg", "sum"),
     }
@@ -110,6 +128,7 @@ def commune_indicators(data: pd.DataFrame) -> pd.DataFrame:
         [
             "code_insee",
             "commune",
+            "nombre_diagnostics",
             "nombre_diagnostics_exploitables",
             "nombre_diagnostics_fg",
             "part_fg_pct",
@@ -207,6 +226,33 @@ def heating_energy_label_distribution(data: pd.DataFrame) -> pd.DataFrame:
         .round(2)
     )
     return result.rename(columns={"etiquette_dpe": "classe"})
+
+
+def heating_energy_indicators(data: pd.DataFrame) -> pd.DataFrame:
+    """Return total, classifiable A–G and F/G counts for every heating category."""
+    if "energie_chauffage" not in data.columns:
+        raise KeyError("Colonne absente des données : energie_chauffage")
+    work = data[["energie_chauffage", "etiquette_dpe"]].copy()
+    work["energie_chauffage"] = (
+        work["energie_chauffage"].astype("string").fillna("Non renseigné")
+    )
+    classifiable = work["etiquette_dpe"].isin(LABELS)
+    work["_classifiable"] = classifiable.astype("int64")
+    work["_fg"] = (
+        work["etiquette_dpe"].isin(PASSOIRE_LABELS) & classifiable
+    ).astype("int64")
+    result = work.groupby("energie_chauffage", as_index=False, sort=False).agg(
+        nombre_diagnostics=("etiquette_dpe", "size"),
+        nombre_diagnostics_exploitables=("_classifiable", "sum"),
+        nombre_diagnostics_fg=("_fg", "sum"),
+    )
+    result["part_fg_pct"] = (
+        result["nombre_diagnostics_fg"]
+        .div(result["nombre_diagnostics_exploitables"].replace(0, float("nan")))
+        .mul(100)
+        .round(2)
+    )
+    return result.sort_values("energie_chauffage", kind="stable").reset_index(drop=True)
 
 
 def housing_type_indicators(data: pd.DataFrame) -> pd.DataFrame:

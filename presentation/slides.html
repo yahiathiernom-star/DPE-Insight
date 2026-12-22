@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DPE-Insight — Soutenance Projet 1</title>
+  <style>
+    :root{--ink:#282b27;--muted:#6e7068;--paper:#fbfaf6;--olive:#727a50;--coral:#e77962;--pale:#f4e3d8;--line:#d9d9cf}
+    *{box-sizing:border-box}html,body{margin:0;background:#e8e7df;color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+    body{min-height:100vh;display:grid;place-items:center}#deck{position:relative;width:min(100vw,177.78vh);aspect-ratio:16/9;background:var(--paper);overflow:hidden;box-shadow:0 12px 48px #282b271c}
+    .slide{display:none;position:absolute;inset:0;padding:6.2% 7% 7%;background:var(--paper)}.slide.active{display:flex;flex-direction:column}
+    .cover{justify-content:center}.cover:after{content:"";position:absolute;right:9%;top:20%;width:24%;height:54%;border-radius:48% 52% 43% 57%;background:var(--pale);transform:rotate(7deg);z-index:0}.cover>p,.cover>h1,.cover>.cover-mark{position:relative;z-index:1}
+    .eyebrow{font-size:clamp(11px,1vw,14px);font-weight:bold;letter-spacing:.13em;color:var(--olive);text-transform:uppercase;margin:0 0 1.3em}
+    h1{font-size:clamp(52px,5.2vw,72px);line-height:1;letter-spacing:-.045em;margin:0 0 .28em;max-width:760px}
+    h2{font-size:clamp(30px,3.15vw,44px);line-height:1.08;letter-spacing:-.035em;margin:0 0 .7em;max-width:950px}
+    p{font-size:clamp(16px,1.42vw,20px);line-height:1.32;margin:.32em 0}.subtitle{font-size:clamp(20px,1.9vw,27px);color:var(--muted);max-width:680px}
+    .cover-mark{position:absolute;right:15%;top:33%;font-size:clamp(54px,8vw,112px);font-weight:bold;letter-spacing:-.08em;color:var(--olive);transform:rotate(-8deg)}.cover-mark span{color:var(--coral)}
+    .foot{position:absolute;left:7%;right:7%;bottom:3%;display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
+    .label{color:var(--muted);font-size:clamp(14px,1.2vw,17px);line-height:1.3}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin:.5em 0 1em}
+    .stat strong{display:block;color:var(--coral);font-size:clamp(40px,4.8vw,66px);letter-spacing:-.06em;line-height:1;margin-bottom:.18em}
+    .stat:nth-child(2) strong{color:var(--olive)}.stat small{display:block;font-size:clamp(14px,1.18vw,17px);color:var(--muted);line-height:1.3}
+    .closing-line{margin-top:auto;border-top:1px solid var(--line);padding-top:.65em;color:var(--olive);font-size:clamp(16px,1.4vw,20px);max-width:940px}
+    .columns{display:grid;grid-template-columns:1fr 1fr;gap:8%;align-items:center;flex:1}
+    .big{font-size:clamp(54px,6.6vw,92px);letter-spacing:-.07em;font-weight:700;line-height:.95;color:var(--coral)}.big.olive{color:var(--olive)}
+    .metric-caption{font-size:clamp(15px,1.35vw,19px);color:var(--muted);max-width:360px;margin-top:.7em}
+    .divider{border-top:1px solid var(--line);margin:.6em 0 1em}.pair{display:flex;justify-content:space-between;align-items:baseline;gap:1em;padding:.48em 0;border-bottom:1px solid var(--line)}
+    .pair strong{font-size:clamp(22px,2.1vw,30px);color:var(--olive)}.pair span{font-size:clamp(14px,1.2vw,17px);color:var(--muted);text-align:right}
+    .question-list{display:grid;grid-template-columns:1fr 1fr;gap:.22em 6%;margin:.1em 0 .45em}.question-list p{font-size:clamp(14px,1.2vw,17px);margin:.2em 0}.question-list b{color:var(--coral);margin-right:.35em}
+    .hyp{border-top:1px solid var(--line);padding-top:.5em;font-size:clamp(13px,1.05vw,15px);color:var(--muted)}
+    .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:3%;margin-top:1.1em}.step{border-top:3px solid var(--olive);padding-top:.6em}.step:nth-child(even){border-color:var(--coral)}
+    .step b{display:block;color:var(--coral);font-size:clamp(21px,2.2vw,30px);margin-bottom:.4em}.step span{font-size:clamp(14px,1.2vw,17px);line-height:1.28}
+    .quality{display:grid;grid-template-columns:repeat(3,1fr);gap:4%;margin:.5em 0}.quality strong{display:block;font-size:clamp(24px,2.7vw,37px);letter-spacing:-.04em;color:var(--coral);margin-bottom:.25em}.quality p{font-size:clamp(14px,1.16vw,16px);color:var(--muted)}
+    .demo{background:#f8f6ef}.demo-list{list-style:none;padding:0;margin:.45em 0}.demo-list li{font-size:clamp(16px,1.55vw,22px);padding:.38em 0;border-bottom:1px solid var(--line)}.demo-list b{color:var(--coral);margin-right:.5em}
+    .small-note{color:var(--muted);font-size:clamp(12px,1vw,14px);line-height:1.32;max-width:920px}
+    .result-grid,.two-stats{display:grid;grid-template-columns:1fr 1fr;gap:7%;align-items:center;flex:1}.result-grid .stat strong{font-size:clamp(45px,5.6vw,78px)}
+    .vote{display:inline-block;background:var(--pale);color:var(--ink);padding:.5em .8em;border-radius:20px;font-size:clamp(14px,1.2vw,17px);margin-top:.7em}
+    .recommend{display:grid;grid-template-columns:repeat(3,1fr);gap:5%;margin-top:1.3em}.recommend div{border-top:3px solid var(--olive);padding-top:.65em}.recommend div:nth-child(2){border-color:var(--coral)}.recommend strong{display:block;font-size:clamp(15px,1.35vw,19px);margin-bottom:.4em}.recommend span{color:var(--muted);font-size:clamp(14px,1.15vw,16px);line-height:1.3}
+    .code{background:#f2f0e9;border-left:3px solid var(--coral);padding:.65em .9em;margin:.2em 0 .55em;white-space:pre-wrap;font:clamp(16px,1.35vw,19px)/1.32 Menlo,Consolas,monospace;overflow-wrap:anywhere}
+    .review-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:3%;margin-top:.35em}.review-steps div{border-top:1px solid var(--line);padding-top:.4em;color:var(--muted);font-size:clamp(12px,1vw,14px);line-height:1.25}.review-steps b{display:block;color:var(--olive);font-size:clamp(13px,1.08vw,15px);margin-bottom:.18em}
+    .end{background:var(--olive);color:#fff;justify-content:center}.end .eyebrow,.end .foot{color:#e8eadc}.end h2{font-size:clamp(42px,5.5vw,76px)}.end p{color:#fff}
+    .progress{height:4px;position:absolute;top:0;left:0;background:var(--coral);z-index:3;transition:width .2s}.controls{position:absolute;right:2.5%;bottom:2.2%;display:flex;align-items:center;gap:8px;z-index:4;color:var(--muted);font-size:12px}
+    button{width:30px;height:30px;border:1px solid var(--line);border-radius:50%;background:var(--paper);color:var(--ink);font-size:17px;cursor:pointer}
+    @media print{body{display:block;background:#fff}#deck{width:100vw;aspect-ratio:auto;box-shadow:none;overflow:visible}.slide,.slide.active{display:flex;position:relative;width:100vw;height:56.25vw;page-break-after:always}.controls,.progress{display:none}}
+  </style>
+</head>
+<body>
+<main id="deck" aria-label="DPE-Insight — diaporama de soutenance">
+  <div class="progress" id="progress"></div>
+  <section class="slide cover active">
+    <p class="eyebrow">Projet 1 · UE01 · Sujet A.4</p>
+    <h1>DPE-Insight</h1>
+    <p class="subtitle">Le plus grand volume de diagnostics F/G et la part F/G la plus élevée ne désignent pas les mêmes communes.</p>
+    <div class="cover-mark">F<span>/</span>G</div>
+    <div class="foot"><span>Oral interactif · 20 min maximum, code review comprise · puis 10 min de questions</span><span>01</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">01 · Contexte et commanditaire · environ 2 min</p><h2>Le service habitat veut savoir où approfondir la réflexion sur les aides</h2>
+    <div class="columns">
+      <div><p class="label">Avec l’interdiction progressive de louer les logements les plus énergivores, le service habitat veut savoir combien de diagnostics de performance énergétique (DPE) sont classés F/G, où ils sont enregistrés et quels types de logements sont concernés.</p><div class="divider"></div><p class="label">À la soutenance, le jury joue le rôle du commanditaire non spécialiste : nous présentons les résultats en langage métier, avec leurs limites.</p></div>
+      <div><div class="big olive">93</div><p class="metric-caption">Seine-Saint-Denis<br>Diagnostics ADEME établis de juillet 2021 à novembre 2026</p></div>
+    </div>
+    <div class="foot"><span>Question de travail : où, combien et quels profils associés aux DPE F/G ?</span><span>02</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">02 · Questions et cadrage · environ 2 min</p><h2>Que disent les DPE enregistrés sur les territoires et les logements ?</h2>
+    <div class="question-list">
+      <p><b>Q1</b> Où les DPE F/G se concentrent-ils, en volume et en part ?</p>
+      <p><b>Q2</b> La part F/G diffère-t-elle entre maisons et appartements ?</p>
+      <p><b>Q3</b> Comment varie-t-elle selon la période de construction ?</p>
+      <p><b>Q4</b> Comment les étiquettes varient-elles selon l’énergie de chauffage ?</p>
+      <p><b>Q5</b> Comment évolue le volume mensuel et quelle part des DPE classables est F/G ?</p>
+    </div>
+    <p class="hyp"><b>Trois hypothèses testées :</b> avant 1975, la part F/G est plus élevée ; elle diffère entre maisons et appartements ; les communes en tête par volume ne sont pas forcément celles en tête par part.</p>
+    <div class="vote">À main levée : volume et part désignent-ils la même commune ? (10 secondes)</div>
+    <div class="foot"><span>Questions du projet confirmées par l’équipe</span><span>03</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">03 · Données et qualité · environ 3 min</p><h2>419&nbsp;164 diagnostics ADEME dans le département</h2>
+    <div class="stats">
+      <div class="stat"><strong>39</strong><small>communes couvertes en Seine-Saint-Denis</small></div>
+      <div class="stat"><strong>2021–26</strong><small>période des diagnostics</small></div>
+      <div class="stat"><strong>24</strong><small>variables conservées</small></div>
+    </div>
+    <div class="quality">
+      <div><strong>37,84 %</strong><p>d’années de construction manquantes → comparaison par période.</p></div>
+      <div><strong>10&nbsp;891</strong><p>incohérences année/période → signalées par un indicateur qualité.</p></div>
+      <div><strong>27 noms</strong><p>variantes de commune → noms harmonisés par code INSEE.</p></div>
+    </div>
+    <p class="small-note">F/G désigne l’étiquette énergie. La part globale est 39&nbsp;336 ÷ diagnostics classables A–G = 9,38&nbsp;%. Un DPE est un diagnostic, pas un logement unique ; ces données ne recensent pas tout le parc.</p>
+    <div class="foot"><span>ADEME · snapshot téléchargé le 16/11/2026 · IGN pour les contours communaux</span><span>04</span></div>
+  </section>
+  <section class="slide demo">
+    <p class="eyebrow">04 · Démonstration du dashboard · environ 4 min</p><h2>Suivre un seul parcours, de la carte à une commune</h2>
+    <ul class="demo-list"><li><b>1</b> Comparer sur l’accueil les communes par volume et par part F/G</li><li><b>2</b> Ouvrir une commune et lire son effectif classable A–G</li><li><b>3</b> Filtrer une catégorie de logement, puis consulter construction et chauffage</li><li><b>4</b> Ouvrir l’évolution mensuelle : volume, part F/G et mois incomplet</li></ul>
+    <p class="closing-line">À chaque vue : dire ce que mesure l’indicateur et sur quelle base il est calculé.</p>
+    <div class="foot"><span>Parcours de démonstration · du territoire aux caractéristiques puis au temps</span><span>05</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">05 · Réponses et recommandations · environ 3 min</p><h2>Le plus grand volume et la plus forte part ne sont pas dans la même commune</h2>
+    <div class="result-grid">
+      <div class="stat"><strong>3&nbsp;944</strong><small>DPE F/G à Montreuil<br>35&nbsp;797 diagnostics A–G</small></div>
+      <div class="stat"><strong>20,82%</strong><small>part F/G au Raincy<br>832 sur 3&nbsp;997 diagnostics A–G</small></div>
+    </div>
+    <p class="small-note">Réponse Q1 · H3 appuyée par les résultats descriptifs. Le vote d’ouverture se résout : non, les deux classements diffèrent.</p>
+    <div class="foot"><span>ADEME · snapshot téléchargé le 16/11/2026 · unité : diagnostics, pas logements uniques</span><span>06</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">05 · Réponses et recommandations · suite</p><h2>Les maisons et les logements anciens ont des parts F/G plus élevées</h2>
+    <div class="two-stats">
+      <div class="stat"><strong>29,92%</strong><small>maisons<br>contre 7,35% des appartements</small></div>
+      <div class="stat"><strong>15,24%</strong><small>construits avant 1975<br>contre 1,11% à partir de 1975</small></div>
+    </div>
+    <p class="small-note">Q2–Q3 · Les parts sont calculées parmi les DPE classables A–G. Les résultats soutiennent les deux hypothèses testées, sans établir de causalité. Un DPE « immeuble » porte sur un bâtiment et reste séparé des DPE de maison et d’appartement.</p>
+    <div class="foot"><span>ADEME · snapshot téléchargé le 16/11/2026 · tous types pour les périodes de construction</span><span>07</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">05 · Réponses et recommandations · suite</p><h2>Le fioul ressort ; le suivi mensuel décrit les DPE enregistrés</h2>
+    <div class="columns">
+      <div><div class="big">72,82%</div><p class="metric-caption">DPE F/G au fioul<br>3&nbsp;579 sur 4&nbsp;915 diagnostics classifiables</p></div>
+      <div><div class="pair"><strong>1&nbsp;185</strong><span>DPE du 1er au 11 novembre 2026<br>mois incomplet</span></div><p class="metric-caption">Ce mois compte 167 DPE F/G, soit 14,09 % des 1&nbsp;185 diagnostics classables. Le dashboard suit volume et part F/G ; il ne détaille pas les sept classes A–G par mois.</p></div>
+    </div>
+    <p class="small-note">« Électricité » regroupe chauffage direct et pompes à chaleur. « Autre » et « Non renseigné » sont masqués dans le graphique chauffage mais restent au tableau (13 et 11 DPE). Ces liens sont descriptifs, sans conclusion causale.</p>
+    <div class="foot"><span>« Autre » et « Non renseigné » masqués du graphique, conservés dans le tableau</span><span>08</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">05 · Réponses et recommandations · suite</p><h2>Un premier repérage pour orienter les vérifications</h2>
+    <div class="recommend">
+      <div><strong>Lire volume et part ensemble</strong><span>Le volume situe le nombre de diagnostics F/G ; la part compare les DPE classables.</span></div>
+      <div><strong>Prioriser les vérifications</strong><span>Examiner les communes et profils qui ressortent, sans assimiler les DPE à des logements.</span></div>
+      <div><strong>Confronter au parc réel</strong><span>Un dénominateur de résidences principales est nécessaire avant d’estimer une prévalence.</span></div>
+    </div>
+    <p class="closing-line">Conclusion : les deux indicateurs aident à choisir où approfondir l’analyse ; ils ne suffisent pas à attribuer les aides ni à compter les logements concernés.</p>
+    <div class="foot"><span>Réponse au commanditaire · données ADEME, pas recensement du parc</span><span>09</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">06 · Code review individuelle · 1 min 30</p><h2>Yahia Thierno Maiga · jointure carte et indicateurs</h2>
+    <pre class="code">indicator_codes = set(indicator_rows)
+geometry_codes = set(geo_features)
+matched_codes = indicator_codes &amp; geometry_codes
+
+raw_indicator_codes = set(indicators["code_insee"].dropna().astype(str))
+raw_geometry_codes = {f["properties"].get("code_insee") for f in geojson["features"]}
+harmonized_codes = {
+    old: new for old, new in COMMUNE_CODE_MAPPING.items()
+    if old in raw_indicator_codes or old in raw_geometry_codes
+}</pre>
+    <p class="label">L’extrait repère les codes communs aux indicateurs ADEME et aux géométries IGN avant la jointure.</p>
+    <div class="review-steps"><div><b>1 · Ce qu’il fait</b>Associe les communes par code INSEE exact.</div><div><b>2 · Pourquoi ce choix</b>Le code évite les rapprochements fragiles par nom.</div><div><b>3 · Difficulté / solution</b>Le code historique 93059 est harmonisé vers 93066 ; les doublons après harmonisation sont rejetés.</div><div><b>4 · Amélioration</b>Rendre le bilan de couverture de la jointure visible dans le dashboard.</div></div>
+    <div class="foot"><span>Extrait fourni par Yahia · app/geography.py</span><span>10</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">06 · Code review individuelle · 1 min 30</p><h2>Siham Djabela · test du χ² sur les classes F/G</h2>
+    <pre class="code">def test_chi2(df, colonne, min_dpe=30):
+    table = pd.crosstab(df[colonne], df["passoire"])
+    table = table[table.sum(axis=1) &gt;= min_dpe]
+    if table.shape[0] &lt; 2 or table.shape[1] &lt; 2:
+        return np.nan
+    chi2, p, ddl, effectifs = chi2_contingency(table)
+    if (effectifs &lt; 5).any():
+        print("Attention : effectifs attendus faibles.")
+    return p</pre>
+    <p class="label">L’extrait teste l’association entre une catégorie et le classement F/G avec un test du χ².</p>
+    <div class="review-steps"><div><b>1 · Ce qu’il fait</b>Compare des catégories et renvoie la p-value du test.</div><div><b>2 · Pourquoi ce choix</b>Complète les écarts descriptifs par un test d’association.</div><div><b>3 · Difficulté / solution</b>Les petits groupes fragilisent le test ; un seuil minimal et un avertissement sont prévus.</div><div><b>4 · Amélioration</b>Contrôler les effectifs attendus et rapporter aussi une taille d’effet.</div></div>
+    <div class="foot"><span>Extrait fourni par Siham · src/indicators.py</span><span>11</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">06 · Code review individuelle · 1 min 30</p><h2>Melyssa Bertille · normalisation des noms de communes</h2>
+    <pre class="code">def normalize_communes(df):
+    df = df.copy()
+    canonical = df.groupby("code_insee_ban")["nom_commune_ban"].agg(
+        lambda s: s.value_counts().index[0]
+    )
+    df["commune"] = df["code_insee_ban"].map(canonical)
+    return df</pre>
+    <p class="label">L’extrait choisit un libellé canonique par code INSEE à partir du nom le plus fréquent.</p>
+    <div class="review-steps"><div><b>1 · Ce qu’il fait</b>Ramène les variantes à un nom par commune.</div><div><b>2 · Pourquoi ce choix</b>Le code INSEE identifie la commune malgré les variantes de saisie.</div><div><b>3 · Difficulté / solution</b>27 variantes de noms sont observées ; le regroupement par code stabilise les libellés.</div><div><b>4 · Amélioration</b>Définir un départage explicite en cas d’égalité entre libellés.</div></div>
+    <div class="foot"><span>Extrait fourni par Melyssa · src/cleaning.py</span><span>12</span></div>
+  </section>
+  <section class="slide">
+    <p class="eyebrow">06 · Code review individuelle · 1 min 30</p><h2>Lina Talmat · rapprochement INSEE–ADEME</h2>
+    <pre class="code">result = insee.merge(
+    ademe, on="code_insee", how="left",
+    validate="one_to_one", indicator=True
+)
+communes_sans_dpe = result.loc[
+    result["_merge"] == "left_only", "code_insee"
+].tolist()</pre>
+    <p class="label">Cette jointure préparée contrôle la cardinalité et repère les communes sans DPE.</p>
+    <p class="small-note">Le rapprochement INSEE n’est pas utilisé dans le dashboard : les fichiers source INSEE ne sont pas présents. Il ne fonde aucun résultat présenté ici.</p>
+    <div class="review-steps"><div><b>1 · Ce qu’il fait</b>Joint les deux tables par code INSEE.</div><div><b>2 · Pourquoi ce choix</b>La validation 1:1 bloque une duplication silencieuse des lignes.</div><div><b>3 · Difficulté / solution</b>Les couvertures diffèrent ; le marqueur de jointure liste les communes sans DPE.</div><div><b>4 · Amélioration</b>Garder le taux F/G manquant, au lieu de le remplacer par 0 sans DPE.</div></div>
+    <div class="foot"><span>Extrait fourni par Lina · src/join_insee_ademe.py</span><span>13</span></div>
+  </section>
+  <section class="slide end">
+    <p class="eyebrow">Conclusion · prochaine décision</p><h2>Merci</h2>
+    <p>Les DPE indiquent où approfondir l’analyse ; confronter ces signaux au parc de logements avant de cibler les aides.</p>
+    <div class="foot"><span>20 min maximum · questions du jury et du comité ensuite (10 min)</span><span>14</span></div>
+  </section>
+  <nav class="controls" aria-label="Navigation"><button id="prev" aria-label="Précédent">‹</button><span id="count"></span><button id="next" aria-label="Suivant">›</button></nav>
+</main>
+<script>
+  const slides=[...document.querySelectorAll('.slide')];let current=0;const count=document.querySelector('#count'),progress=document.querySelector('#progress');
+  function show(n){current=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,i)=>s.classList.toggle('active',i===current));count.textContent=(current+1)+" / "+slides.length;progress.style.width=(100*(current+1)/slides.length)+"%";location.hash=String(current+1)}
+  document.querySelector('#prev').onclick=()=>show(current-1);document.querySelector('#next').onclick=()=>show(current+1);
+  addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();show(current+1)}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();show(current-1)}else if(e.key==='Home')show(0);else if(e.key==='End')show(slides.length-1)});
+  addEventListener('hashchange',()=>{const n=Number(location.hash.slice(1));if(n>0&&n<=slides.length&&n-1!==current)show(n-1)});show(Math.max(0,Math.min(slides.length-1,(Number(location.hash.slice(1))||1)-1)));
+</script>
+</body>
+</html>

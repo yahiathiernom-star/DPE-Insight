@@ -5,8 +5,10 @@ from collections.abc import Mapping
 import plotly.graph_objects as go
 
 
-NO_DATA_VALUE = -1
-NO_DATA_COLOR = "#d9dee5"
+NO_DATA_VALUE = -2
+NO_CLASSIFIABLE_VALUE = -1
+NO_DATA_COLOR = "#d9d9cf"
+NO_CLASSIFIABLE_COLOR = "#b9b7ac"
 
 
 def build_commune_choropleth(joined_geojson: dict, height: int = 500) -> go.Figure:
@@ -22,12 +24,12 @@ def build_commune_choropleth(joined_geojson: dict, height: int = 500) -> go.Figu
         name = props.get("nom_commune") or code
         fg = props.get("nombre_diagnostics_fg")
         classifiable = props.get("nombre_diagnostics_exploitables")
+        total = props.get("nombre_diagnostics")
         share = props.get("part_fg_pct")
-        has_data = fg is not None and classifiable is not None
 
         codes.append(code)
-        values.append(int(fg) if has_data else NO_DATA_VALUE)
-        if not has_data:
+        if total is None:
+            values.append(NO_DATA_VALUE)
             hover.append(
                 [
                     code,
@@ -37,7 +39,13 @@ def build_commune_choropleth(joined_geojson: dict, height: int = 500) -> go.Figu
                     "Indisponible",
                 ]
             )
+        elif classifiable == 0:
+            values.append(NO_CLASSIFIABLE_VALUE)
+            hover.append(
+                [code, name, "0", "0", "Indisponible (aucune classe A–G exploitable)"]
+            )
         else:
+            values.append(int(fg))
             share_label = "Indisponible (aucune classe A–G)" if share is None else f"{share:.2f} %"
             hover.append(
                 [
@@ -52,13 +60,15 @@ def build_commune_choropleth(joined_geojson: dict, height: int = 500) -> go.Figu
     available_counts = [value for value in values if value >= 0]
     max_count = max(available_counts, default=0)
     zmax = max(1, max_count)
-    zero_position = 1 / (zmax + 1)
+    no_classifiable_position = 1 / (zmax + 2)
+    zero_position = 2 / (zmax + 2)
     middle_position = zero_position + (1 - zero_position) * 0.55
     colorscale = [
         [0.0, NO_DATA_COLOR],
-        [zero_position, "#fff7bc"],
-        [middle_position, "#fdae61"],
-        [1.0, "#b2182b"],
+        [no_classifiable_position, NO_CLASSIFIABLE_COLOR],
+        [zero_position, "#f0c4b5"],
+        [middle_position, "#df8069"],
+        [1.0, "#9f382b"],
     ]
 
     if max_count:
@@ -80,13 +90,19 @@ def build_commune_choropleth(joined_geojson: dict, height: int = 500) -> go.Figu
             colorscale=colorscale,
             customdata=hover,
             colorbar={
-                "title": {"text": "Diagnostics<br>F/G"},
                 "tickmode": "array",
-                "tickvals": [NO_DATA_VALUE, *ticks],
-                "ticktext": ["Aucune donnée", *[str(tick) for tick in ticks]],
-                "thickness": 15,
+                "tickvals": ticks,
+                "ticktext": [str(tick) for tick in ticks],
+                "thickness": 13,
+                "len": 0.68,
+                "y": 0.58,
+                "yanchor": "middle",
+                "x": 1.015,
+                "xanchor": "left",
+                "tickfont": {"color": "#282b27", "size": 10},
+                "title": {"text": "DPE F/G", "font": {"color": "#282b27", "size": 11}},
             },
-            marker={"line": {"color": "white", "width": 0.7}},
+            marker={"line": {"color": "#fbfaf6", "width": 1}},
             hovertemplate=(
                 "<b>%{customdata[1]}</b> (%{location})<br>"
                 "Diagnostics F/G : %{customdata[2]}<br>"
@@ -100,20 +116,39 @@ def build_commune_choropleth(joined_geojson: dict, height: int = 500) -> go.Figu
         fitbounds="locations",
         visible=False,
         projection_type="mercator",
+        lataxis={"range": [48.82, 49.03]},
+        lonaxis={"range": [2.28, 2.67]},
         showframe=False,
         bgcolor="rgba(0,0,0,0)",
     )
     figure.update_layout(
         height=height,
-        title={
-            "text": "Nombre de diagnostics F/G par commune",
-            "x": 0.01,
-            "xanchor": "left",
-            "font": {"size": 16},
-        },
-        margin={"l": 0, "r": 0, "t": 42, "b": 0},
+        title="Nombre de diagnostics F/G par commune",
+        margin={"l": 0, "r": 180, "t": 32, "b": 55},
+        font={"family": "Arial, Helvetica, sans-serif", "color": "#282b27", "size": 13},
         paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
         uirevision="dpe93-communes",
+        annotations=[
+            {
+                "x": 1.015, "y": 0.22, "xref": "paper", "yref": "paper",
+                "text": f"<span style='color:{NO_DATA_COLOR}'>■</span> Aucun DPE sous filtres",
+                "showarrow": False, "xanchor": "left", "yanchor": "middle",
+                "font": {"family": "Arial, Helvetica, sans-serif", "size": 9, "color": "#282b27"},
+            },
+            {
+                "x": 1.015, "y": 0.14, "xref": "paper", "yref": "paper",
+                "text": f"<span style='color:{NO_CLASSIFIABLE_COLOR}'>■</span> DPE présents, aucune classe A–G",
+                "showarrow": False, "xanchor": "left", "yanchor": "middle",
+                "font": {"family": "Arial, Helvetica, sans-serif", "size": 9, "color": "#282b27"},
+            },
+            {
+                "x": 1.015, "y": 0.06, "xref": "paper", "yref": "paper",
+                "text": "<span style='color:#f0c4b5'>■</span> 0 diagnostic F/G parmi les A–G",
+                "showarrow": False, "xanchor": "left", "yanchor": "middle",
+                "font": {"family": "Arial, Helvetica, sans-serif", "size": 9, "color": "#282b27"},
+            },
+        ],
     )
     return figure
 

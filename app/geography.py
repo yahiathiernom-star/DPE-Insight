@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_COMMUNE_GEOJSON = ROOT / "data" / "geo" / "communes_93.geojson"
 INDICATOR_COLUMNS = (
     "code_insee",
+    "nombre_diagnostics",
     "nombre_diagnostics_exploitables",
     "nombre_diagnostics_fg",
     "part_fg_pct",
@@ -103,6 +104,7 @@ def join_commune_indicators_to_geojson(
         properties = {
             "code_insee": code,
             "nom_commune": name,
+            "nombre_diagnostics": None,
             "nombre_diagnostics_exploitables": None,
             "nombre_diagnostics_fg": None,
             "part_fg_pct": None,
@@ -110,6 +112,7 @@ def join_commune_indicators_to_geojson(
         if row is not None:
             properties.update(
                 {
+                    "nombre_diagnostics": int(row["nombre_diagnostics"]),
                     "nombre_diagnostics_exploitables": int(row["nombre_diagnostics_exploitables"]),
                     "nombre_diagnostics_fg": int(row["nombre_diagnostics_fg"]),
                     "part_fg_pct": (
