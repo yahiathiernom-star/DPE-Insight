@@ -96,7 +96,12 @@ def build_heating_energy_figure(distribution: pd.DataFrame):
             f"{category} (n={int(sizes[category]):,})".replace(",", " ")
         )
     )
-    frame["part_label"] = frame["part_pct"].where(frame["part_pct"] >= 7)
+    # Plotly Express creates a trace for every A–G class, including classes
+    # absent from a category. Keep those zero-width segments unlabeled instead
+    # of formatting their missing share as the literal string "nan".
+    frame["part_label"] = frame["part_pct"].map(
+        lambda value: f"{value:.0f}%" if pd.notna(value) and value > 0 else None
+    )
     category_stats = totals.copy()
     category_stats["nombre_diagnostics_fg"] = (
         frame.loc[frame["classe"].isin(["F", "G"])]
@@ -135,8 +140,7 @@ def build_heating_energy_figure(distribution: pd.DataFrame):
         },
     )
     figure.update_traces(
-        texttemplate="%{text:.0f}%",
-        textposition="inside",
+        textposition="auto",
         textfont={"size": 11},
         insidetextanchor="middle",
         hovertemplate=(
