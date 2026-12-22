@@ -7,6 +7,7 @@ from app.metrics import (
     construction_period_indicators,
     energy_class_counts,
     grouped_fg_indicators,
+    heating_energy_indicators,
     heating_energy_label_distribution,
     housing_type_indicators,
     monthly_diagnostic_counts,
@@ -60,12 +61,16 @@ class MonthlyAggregationTests(unittest.TestCase):
                 "date_etablissement_dpe": pd.to_datetime(
                     ["2024-02-02", "2024-01-30", "2024-02-18", None]
                 ),
+                "etiquette_dpe": ["F", "A", None, "G"],
                 "flag_mois_incomplet": [True, False, True, False],
             }
         )
         result = monthly_diagnostic_counts(data)
         self.assertEqual(result["mois"].tolist(), list(pd.to_datetime(["2024-01-01", "2024-02-01"])))
         self.assertEqual(result["nombre_diagnostics"].tolist(), [1, 2])
+        self.assertEqual(result["nombre_diagnostics_exploitables"].tolist(), [1, 1])
+        self.assertEqual(result["nombre_diagnostics_fg"].tolist(), [0, 1])
+        self.assertEqual(result["part_fg_pct"].tolist(), [0.0, 100.0])
         self.assertEqual(result["mois_incomplet"].tolist(), [False, True])
 
 
@@ -88,6 +93,7 @@ class CommuneIndicatorTests(unittest.TestCase):
     def test_aggregates_diagnostics_and_harmonizes_existing_commune_mapping(self):
         result = commune_indicators(self.data).set_index("code_insee")
         self.assertEqual(result.loc["93002", "nombre_diagnostics_exploitables"], 3)
+        self.assertEqual(result.loc["93002", "nombre_diagnostics"], 3)
         self.assertEqual(result.loc["93002", "nombre_diagnostics_fg"], 2)
         self.assertEqual(result.loc["93066", "nombre_diagnostics_exploitables"], 3)
         self.assertEqual(result.loc["93066", "nombre_diagnostics_fg"], 1)
@@ -160,6 +166,14 @@ class HousingCharacteristicMetricTests(unittest.TestCase):
             gas.loc[gas["classe"] == "F", "nombre_diagnostics"].iloc[0], 1
         )
         self.assertIn("Non renseigné", result["energie_chauffage"].tolist())
+
+    def test_heating_summary_keeps_total_classifiable_and_fg_counts_by_category(self):
+        result = heating_energy_indicators(self.data).set_index("energie_chauffage")
+        self.assertEqual(result.loc["Gaz naturel", "nombre_diagnostics"], 3)
+        self.assertEqual(result.loc["Gaz naturel", "nombre_diagnostics_exploitables"], 2)
+        self.assertEqual(result.loc["Gaz naturel", "nombre_diagnostics_fg"], 1)
+        self.assertEqual(result.loc["Gaz naturel", "part_fg_pct"], 50.0)
+        self.assertIn("Non renseigné", result.index)
 
     def test_housing_type_volumes_and_shares_follow_filtered_rows(self):
         result = housing_type_indicators(self.data).set_index("type_batiment")

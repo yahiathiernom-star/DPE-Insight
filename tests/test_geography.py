@@ -31,10 +31,12 @@ def feature(code: str, name: str = "Commune") -> dict:
 
 def indicators(rows: list[tuple]) -> pd.DataFrame:
     return pd.DataFrame(
-        rows,
+        [(code, name, classifiable, classifiable, fg, share)
+         for code, name, classifiable, fg, share in rows],
         columns=[
             "code_insee",
             "commune",
+            "nombre_diagnostics",
             "nombre_diagnostics_exploitables",
             "nombre_diagnostics_fg",
             "part_fg_pct",
@@ -67,6 +69,7 @@ class GeoJSONJoinTests(unittest.TestCase):
             {
                 "code_insee",
                 "nom_commune",
+                "nombre_diagnostics",
                 "nombre_diagnostics_exploitables",
                 "nombre_diagnostics_fg",
                 "part_fg_pct",
@@ -104,9 +107,10 @@ class GeoJSONJoinTests(unittest.TestCase):
 
     def test_commune_name_is_optional_and_falls_back_to_geojson(self):
         values = pd.DataFrame(
-            [("93001", 4, 1, 25.0)],
+            [("93001", 4, 4, 1, 25.0)],
             columns=[
                 "code_insee",
+                "nombre_diagnostics",
                 "nombre_diagnostics_exploitables",
                 "nombre_diagnostics_fg",
                 "part_fg_pct",
